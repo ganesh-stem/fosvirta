@@ -12,7 +12,7 @@ Package page: https://pypi.org/project/fosvirta/
 ## License
 
 fosvirta is **free to use for anyone, including commercial use**, under the [fosvirta Freeware License](LICENSE).
-The source code is not published; this repository holds the license and the released packages only.
+If you use fosvirta in a product or a project, please give credit to fosvirta.
 
 Third-party components included in fosvirta and their licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the [licenses](licenses/) folder.
 
