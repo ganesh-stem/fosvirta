@@ -33,12 +33,14 @@ theme:
     - navigation.tabs
     - navigation.sections
     - navigation.top
-    - navigation.footer
     - navigation.indexes
     - toc.follow
     - search.suggest
     - search.highlight
     - content.code.copy
+
+extra:
+  generator: false        # no "Made with Material for MkDocs" line
 
 extra_css:
   - stylesheets/extra.css
