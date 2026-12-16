@@ -1,0 +1,114 @@
+---
+hide:
+  - navigation
+---
+
+# fosvirta
+
+**fosvirta** is a fast analytics and machine-learning engine for Python, written from scratch. One package covers
+data loading and SQL, machine learning, neural networks, reinforcement learning, anomaly detection, simulation
+sensors, model export and distributed computing, all running multithreaded outside Python.
+
+```bash
+pip install fosvirta
+```
+
+Linux x86-64, Python 3.10–3.13. Only NumPy is required.
+
+```python
+import numpy as np
+import fosvirta as fv
+
+# a table, a group-by and SQL
+path = "quickstart.csv"
+with open(path, "w") as f:
+    f.write("city,temperature\n")
+    f.writelines(f"{c},{t}\n" for c, t in zip(np.random.default_rng(0).choice(["Oslo", "Rome", "Lima"], 1000),
+                                                np.random.default_rng(1).normal(15, 8, 1000).round(1)))
+t = fv.read_csv(path)
+print(t.group_by(["city"], [("mean", "temperature"), ("count", "*")]).sort("city").to_dict())
+print(fv.sql("SELECT city, MAX(temperature) AS hottest FROM t GROUP BY city ORDER BY hottest DESC", {"t": t}).to_dict())
+
+# a model with a scikit-learn-style API
+X = np.random.default_rng(0).normal(size=(2000, 5))
+y = (X[:, 0] + X[:, 1] ** 2 > 1).astype(np.int64)
+model = fv.ml.HistGradientBoostingClassifier().fit(X, y)
+print("training accuracy:", fv.ml.accuracy_score(y, model.predict(X)))
+```
+
+## What is in the package
+
+<div class="grid cards" markdown>
+
+-   :material-table: **[Tables, CSV and SQL](guide/tables.md)**
+
+    ---
+
+    Read large CSV files on all cores; filter, group, join and sort; query with SQL.
+
+-   :material-memory: **[Memory limits](guide/memory.md)**
+
+    ---
+
+    Work with tables larger than RAM: data beyond the limit moves to disk and back as needed.
+
+-   :material-chart-scatter-plot: **[Machine learning](guide/ml.md)**
+
+    ---
+
+    Linear models, trees, boosting, clustering, preprocessing, search and metrics, with a scikit-learn-style API.
+
+-   :material-scatter-plot: **[PCA, t-SNE and UMAP](guide/embeddings.md)**
+
+    ---
+
+    Maps of high-dimensional data, and PCA for data that does not fit in memory.
+
+-   :material-brain: **[Neural networks](guide/nn.md)**
+
+    ---
+
+    Keras-style models with dense, convolutional and recurrent layers, 12+ optimizers, and [GPU training](guide/gpu.md).
+
+-   :material-robot: **[Reinforcement learning](guide/rl.md)**
+
+    ---
+
+    DQN family, PPO, A2C, SAC, TD3, DDPG on built-in or your own environments.
+
+-   :material-alert-decagram: **[Anomaly detection](guide/anomaly.md)**
+
+    ---
+
+    Learn normal behaviour from sensor streams and raise alarms for faults and drifts.
+
+-   :material-radar: **[Simulation and control](guide/sim.md)**
+
+    ---
+
+    LiDAR ray casting for thousands of agents, maps, path planning, PID control.
+
+-   :material-export: **[Deploying models](guide/deploy.md)**
+
+    ---
+
+    ONNX files (float32, float16, int8), dependency-free header files, and the browser.
+
+-   :material-server-network: **[Clusters](guide/clusters.md)**
+
+    ---
+
+    Spread tables over workers with encrypted connections; queries, SQL and PCA run where the data is.
+
+</div>
+
+## Where to go next
+
+- New to fosvirta? Start with **[Getting started](getting-started.md)**.
+- Prefer worked examples? See the **[example notebooks](examples.md)**.
+- Looking up a function? The **[API reference](api/index.md)** lists every class and function.
+
+## License
+
+fosvirta is free to use, including commercially. The one condition is credit when you redistribute it or ship a
+product that includes it. See the [license](license.md).

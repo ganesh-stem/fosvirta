@@ -7,6 +7,8 @@ CSV and SQL, distributed queries, machine learning, neural networks, reinforceme
 pip install fosvirta
 ```
 
+Documentation: https://ganesh-stem.github.io/fosvirta/
+
 Package page: https://pypi.org/project/fosvirta/
 
 ## Notebooks

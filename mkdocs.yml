@@ -1,0 +1,97 @@
+site_name: fosvirta
+site_description: A fast analytics and machine-learning engine for Python
+site_url: https://ganesh-stem.github.io/fosvirta/
+repo_url: https://github.com/ganesh-stem/fosvirta
+repo_name: ganesh-stem/fosvirta
+edit_uri: ""
+copyright: Copyright &copy; 2026 The fosvirta authors
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  font:
+    text: Source Sans 3
+    code: JetBrains Mono
+  icon:
+    logo: material/hexagon-multiple-outline
+    repo: fontawesome/brands/github
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.indexes
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+
+extra_css:
+  - stylesheets/extra.css
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - User guide:
+      - Data:
+          - Tables and CSV: guide/tables.md
+          - SQL: guide/sql.md
+          - Memory limits: guide/memory.md
+      - Machine learning:
+          - Machine learning: guide/ml.md
+          - PCA, t-SNE and UMAP: guide/embeddings.md
+          - Neural networks: guide/nn.md
+          - GPU: guide/gpu.md
+          - Live dashboard: guide/dashboard.md
+      - Agents and sensors:
+          - Reinforcement learning: guide/rl.md
+          - Anomaly detection: guide/anomaly.md
+          - Simulation and control: guide/sim.md
+      - Production:
+          - Deploying models: guide/deploy.md
+          - Clusters: guide/clusters.md
+  - Examples: examples.md
+  - API reference:
+      - api/index.md
+      - fosvirta: api/fosvirta.md
+      - fosvirta.ml: api/ml.md
+      - fosvirta.nn: api/nn.md
+      - fosvirta.rl: api/rl.md
+      - fosvirta.anomaly: api/anomaly.md
+      - fosvirta.sim: api/sim.md
+      - fosvirta.control: api/control.md
+      - fosvirta.deploy: api/deploy.md
+      - fosvirta.web: api/web.md
+      - fosvirta.gpu: api/gpu.md
+      - fosvirta.live: api/live.md
+  - License: license.md
