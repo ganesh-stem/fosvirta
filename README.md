@@ -9,6 +9,22 @@ pip install fosvirta
 
 Package page: https://pypi.org/project/fosvirta/
 
+## Notebooks
+
+Examples you can run, each with its outputs:
+
+| Notebook | What it shows |
+|---|---|
+| [01 Tables, CSV and SQL](notebooks/01_tables_csv_sql.ipynb) | reading a million-row CSV, filters, group-bys, joins, sorting, SQL, memory limits with spilling to disk |
+| [02 Machine learning](notebooks/02_machine_learning.ipynb) | logistic regression, random forests, gradient boosting, cross-validation, search, clustering, PCA in chunks, saving models |
+| [03 t-SNE and UMAP](notebooks/03_tsne_umap.ipynb) | maps of the digits data, trustworthiness, placing new rows with UMAP, neighbour graphs |
+| [04 Neural networks](notebooks/04_neural_networks.ipynb) | a regression network, a small CNN, an LSTM, learning-rate schedules, saving and exporting |
+| [05 Reinforcement learning](notebooks/05_reinforcement_learning.ipynb) | PPO and DQN on CartPole, SAC on Pendulum, your own environment, several seeds with a confidence interval |
+| [06 Anomaly detection](notebooks/06_anomaly_detection.ipynb) | sensor windows, a detector trained on normal data, alarms for faults, CUSUM for slow drifts |
+| [07 Simulation and control](notebooks/07_simulation_and_control.ipynb) | LiDAR in a maze, ten thousand agents at once, path planning, 3-D box worlds, a PID controller |
+| [08 Deploying models](notebooks/08_deploying_models.ipynb) | ONNX files with float32 / float16 / int8 weights checked in ONNX Runtime, an RL policy with action masks, a header file for embedded code |
+| [09 Clusters](notebooks/09_clusters.ipynb) | three workers, a distributed table, queries and SQL on the workers, PCA from the workers' summaries, a worker failing |
+
 ## License
 
 fosvirta is **free for anyone to use, including in commercial products**, under the
