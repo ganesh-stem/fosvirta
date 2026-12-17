@@ -76,11 +76,17 @@ boat.set_costs(goal=1.0, goal_terminal=3.0, speed_over=5.0, speed_max=4.0)
 boat.set_goals([40.0, 10.0])
 boat.plan([0, 0, 0, 0])
 boat.set_model_params(current=[0.8, -0.3])      # tau and current for 'boat'; wheelbase for 'bicycle'; drag for 'point_mass'
+boat.set_model_params(min_turn_radius=30.0)     # 'unicycle' and 'boat': the turn rate is limited to speed / 30
 boat.set_limits(u_max=[2.0, 0.5])               # None keeps a side; one value is used for every control
 print(boat.plan([0, 0, 0, 0]).round(2))
 ```
 
 A model of your own (a Python step function) has parameters of its own: change those in your function.
+
+`unicycle` and `boat` turn at any rate by default. A real boat, ship or wheeled robot turns on a minimum radius, so at low speed it
+cannot turn as sharply as the controls allow. Give `min_turn_radius` (and, to let a vehicle turn a little at standstill,
+`turn_speed_floor`) and the model limits the turn rate to `max(speed, turn_speed_floor) / min_turn_radius`, so the plans are
+ones the vehicle can fly. With the default 0 nothing changes.
 
 ### Variants are options
 

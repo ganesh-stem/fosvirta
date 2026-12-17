@@ -56,7 +56,7 @@ One step: returns (roll, pitch).
 ## ILQR
 
 ```python
-ILQR(model: object = 'unicycle', horizon: int = 50, dt: float = 0.1, u_min: object | None = None, u_max: object | None = None, u_init: object | None = None, max_iterations: int = 50, tolerance: float = 1e-06, ddp: bool = False, Q: object | None = None, R: object | None = None, Qf: object | None = None, obstacle: float = 0.0, margin: float = 0.5, radius: float = 0.5, tau: float = 2.0, current: object | None = None, wheelbase: float = 2.7, dims: int = 2, drag: float = 0.0, state_dim: int = 0, control_dim: int = 0, pos_dims: int = 2) -> None
+ILQR(model: object = 'unicycle', horizon: int = 50, dt: float = 0.1, u_min: object | None = None, u_max: object | None = None, u_init: object | None = None, max_iterations: int = 50, tolerance: float = 1e-06, ddp: bool = False, Q: object | None = None, R: object | None = None, Qf: object | None = None, obstacle: float = 0.0, margin: float = 0.5, radius: float = 0.5, tau: float = 2.0, current: object | None = None, wheelbase: float = 2.7, dims: int = 2, drag: float = 0.0, state_dim: int = 0, control_dim: int = 0, pos_dims: int = 2, min_turn_radius: float = 0.0, turn_speed_floor: float = 0.0) -> None
 ```
 
 Iterative LQR / DDP trajectory optimisation (Tassa et al.): smooth, locally optimal plans and feedback gains for the same models as MPPI ('unicycle', 'boat', 'bicycle', 'point_mass' or a step function). The model's derivatives are finite differences in one batched call per iteration; control limits are honoured exactly (a box QP per step); ddp=True adds second derivatives. Cost: (x - x_ref)^T Q (x - x_ref) + (u - u_ref)^T R (u - u_ref) per step, Qf at the end, plus obstacle hinges obstacle \* max(0, margin - gap)^2 for moving discs / spheres. solve(x0) returns a dict: X, U, K (u = U + K (x - X)), cost, iterations, converged; plan(x0) solves, shifts the plan for the next call and returns the first control (receding horizon).
@@ -107,10 +107,10 @@ New control limits (one value or one per control; None keeps that side), e.g. a 
 ### ILQR.set_model_params
 
 ```python
-set_model_params(tau: object | None = None, current: object | None = None, wheelbase: object | None = None, drag: object | None = None) -> None
+set_model_params(tau: object | None = None, current: object | None = None, wheelbase: object | None = None, drag: object | None = None, min_turn_radius: object | None = None, turn_speed_floor: object | None = None) -> None
 ```
 
-Change parameters of a built-in model (boat: tau, current; bicycle: wheelbase; point_mass: drag) without losing the plan: the warm start survives a new water current.
+Change parameters of a built-in model (boat: tau, current; bicycle: wheelbase; point_mass: drag; unicycle and boat: min_turn_radius, turn_speed_floor) without losing the plan: the warm start survives a new water current.
 
 ### ILQR.set_obstacles
 
@@ -137,12 +137,12 @@ Optimise from x0 (warm-started from the last plan, or U0).
 ## MPPI
 
 ```python
-MPPI(model: object = 'unicycle', n_agents: int = 1, horizon: int = 20, dt: float = 0.1, samples: int = 256, sigma: object | None = None, u_min: object | None = None, u_max: object | None = None, u_init: object | None = None, temperature: float = 0.0, temperature_quantile: float = 0.05, noise_memory: float = 0.0, keep_nominal: bool = True, keep: int = 0, seed: int = 0, threads: int = 0, tau: float = 2.0, current: object | None = None, wheelbase: float = 2.7, dims: int = 2, drag: float = 0.0, state_dim: int = 0, control_dim: int = 0, pos_dims: int = 2, sampling: str = 'ar1', noise_exponent: object | None = None, support_points: int = 0, explore_fraction: float = 0.0, control_cost: float = 0.0, weighting: str = 'exponential', ess_target: float = 0.1, elite_fraction: float = 0.1, tsallis_r: float = 2.0, average_clamped: bool = False, iterations: int = 1, first_iterations: int = 0, anneal_iterations: float = 1.0, anneal_horizon: float = 1.0, adapt_sigma: bool = False, sigma_smoothing: float = 0.0, sigma_floor: float = 0.05, device: str = 'cpu', gpu_float: bool = True) -> None
+MPPI(model: object = 'unicycle', n_agents: int = 1, horizon: int = 20, dt: float = 0.1, samples: int = 256, sigma: object | None = None, u_min: object | None = None, u_max: object | None = None, u_init: object | None = None, temperature: float = 0.0, temperature_quantile: float = 0.05, noise_memory: float = 0.0, keep_nominal: bool = True, keep: int = 0, seed: int = 0, threads: int = 0, tau: float = 2.0, current: object | None = None, wheelbase: float = 2.7, dims: int = 2, drag: float = 0.0, state_dim: int = 0, control_dim: int = 0, pos_dims: int = 2, sampling: str = 'ar1', noise_exponent: object | None = None, support_points: int = 0, explore_fraction: float = 0.0, control_cost: float = 0.0, weighting: str = 'exponential', ess_target: float = 0.1, elite_fraction: float = 0.1, tsallis_r: float = 2.0, average_clamped: bool = False, iterations: int = 1, first_iterations: int = 0, anneal_iterations: float = 1.0, anneal_horizon: float = 1.0, adapt_sigma: bool = False, sigma_smoothing: float = 0.0, sigma_floor: float = 0.05, device: str = 'cpu', gpu_float: bool = True, min_turn_radius: float = 0.0, turn_speed_floor: float = 0.0) -> None
 ```
 
 Model predictive path integral control for many agents at once. Every plan(states): for each agent, `samples` noisy control sequences around its plan (`horizon` steps of `dt` s) are rolled through the vehicle model and scored; the plan moves to their mean weighted by exp(-cost / temperature). Returns the first control of each plan; shift() moves the plans on a step (act() does both).
 
-model: 'unicycle' (state x, y, heading; controls speed, turn rate), 'boat' (state x, y, heading, speed; controls speed command, turn rate; tau, current), 'bicycle' (a car: state x, y, heading, speed; controls acceleration, steering angle; wheelbase), 'point_mass' (a drone: state position, velocity; controls acceleration per axis; dims 2 or 3, drag), or your own step(x, u, dt) -> next x for all rows at once (numpy, rows x state_dim; give state_dim, control_dim, pos_dims).
+model: 'unicycle' (state x, y, heading; controls speed, turn rate), 'boat' (state x, y, heading, speed; controls speed command, turn rate; tau, current), 'bicycle' (a car: state x, y, heading, speed; controls acceleration, steering angle; wheelbase), 'point_mass' (a drone: state position, velocity; controls acceleration per axis; dims 2 or 3, drag), or your own step(x, u, dt) -> next x for all rows at once (numpy, rows x state_dim; give state_dim, control_dim, pos_dims). unicycle and boat take min_turn_radius: the turn rate is then limited to max(speed, turn_speed_floor) / min_turn_radius (0: no limit), so plans turn no tighter than the vehicle can.
 
 Costs: set_costs(goal, goal_terminal, speed, speed_target, control, smooth, radius, wall, wall_margin, obstacle, obstacle_margin, collision) with set_goals, set_map (walls of a fosvirta.sim.Grid) and set_obstacles (moving discs), plus your own: cost = f(t, x, u) -> one value per row (row r belongs to agent r // samples). temperature 0: adaptive (the temperature_quantile of cost - min). Same seed, same plans on any number of threads.
 
@@ -239,10 +239,10 @@ Walls from an occupancy grid (cell: its size in world units; origin: the world p
 ### MPPI.set_model_params
 
 ```python
-set_model_params(tau: object | None = None, current: object | None = None, wheelbase: object | None = None, drag: object | None = None) -> None
+set_model_params(tau: object | None = None, current: object | None = None, wheelbase: object | None = None, drag: object | None = None, min_turn_radius: object | None = None, turn_speed_floor: object | None = None) -> None
 ```
 
-Change parameters of a built-in model (boat: tau, current; bicycle: wheelbase; point_mass: drag) without losing the plan: the warm start survives a new water current.
+Change parameters of a built-in model (boat: tau, current; bicycle: wheelbase; point_mass: drag; unicycle and boat: min_turn_radius, turn_speed_floor) without losing the plan: the warm start survives a new water current.
 
 ### MPPI.set_obstacles
 
@@ -263,7 +263,7 @@ Move every plan on by `steps` (the last control repeats).
 ## NMPC
 
 ```python
-NMPC(model: object = 'unicycle', horizon: int = 50, dt: float = 0.1, u_min: object | None = None, u_max: object | None = None, u_init: object | None = None, max_iterations: int = 50, Q: object | None = None, R: object | None = None, Qf: object | None = None, radius: float = 0.5, x_min: object | None = None, x_max: object | None = None, obstacle_margin: float = 0.0, terminal_dims: Sequence[int] = [], tolerance: float = 0.0001, outer_iterations: int = 20, restarts: bool = True, detour_clearance: float = 0.5, tau: float = 2.0, current: object | None = None, wheelbase: float = 2.7, dims: int = 2, drag: float = 0.0, state_dim: int = 0, control_dim: int = 0, pos_dims: int = 2) -> None
+NMPC(model: object = 'unicycle', horizon: int = 50, dt: float = 0.1, u_min: object | None = None, u_max: object | None = None, u_init: object | None = None, max_iterations: int = 50, Q: object | None = None, R: object | None = None, Qf: object | None = None, radius: float = 0.5, x_min: object | None = None, x_max: object | None = None, obstacle_margin: float = 0.0, terminal_dims: Sequence[int] = [], tolerance: float = 0.0001, outer_iterations: int = 20, restarts: bool = True, detour_clearance: float = 0.5, tau: float = 2.0, current: object | None = None, wheelbase: float = 2.7, dims: int = 2, drag: float = 0.0, state_dim: int = 0, control_dim: int = 0, pos_dims: int = 2, min_turn_radius: float = 0.0, turn_speed_floor: float = 0.0) -> None
 ```
 
 Nonlinear MPC with hard constraints: iLQR inside an augmented Lagrangian (ALTRO). Besides the control limits: state bounds x_min &lt;= x &lt;= x_max at every step, keep-out zones around moving obstacles (set_obstacles; hard, with obstacle_margin), and terminal_dims that must end exactly at the goal. Same models and costs as ILQR. solve(x0) returns ILQR's dict plus max_violation and outer_iterations; plan(x0) is receding horizon (warm starts the plan and the multipliers). A local solve can stall in front of an obstacle when start, obstacle and goal are in a line: with restarts=True (default) a stalled solve is repeated from routes that go round the worst-violated obstacle on each side (2D: left and right; 3D: four), keeping the best; solve()['detour'] says which route won (0: the plain solve).
@@ -303,10 +303,10 @@ New control limits (one value or one per control; None keeps that side), e.g. a 
 ### NMPC.set_model_params
 
 ```python
-set_model_params(tau: object | None = None, current: object | None = None, wheelbase: object | None = None, drag: object | None = None) -> None
+set_model_params(tau: object | None = None, current: object | None = None, wheelbase: object | None = None, drag: object | None = None, min_turn_radius: object | None = None, turn_speed_floor: object | None = None) -> None
 ```
 
-Change parameters of a built-in model (boat: tau, current; bicycle: wheelbase; point_mass: drag) without losing the plan: the warm start survives a new water current.
+Change parameters of a built-in model (boat: tau, current; bicycle: wheelbase; point_mass: drag; unicycle and boat: min_turn_radius, turn_speed_floor) without losing the plan: the warm start survives a new water current.
 
 ### NMPC.set_obstacles
 
