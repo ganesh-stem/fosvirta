@@ -29,7 +29,7 @@ for _ in range(120):
 print(f"{np.hypot(5 - x[0], 3 - x[1]):.2f} m from the goal")
 ```
 
-Costs are switched on by weight in `set_costs`: `goal`, `goal_terminal`, `speed`, `control`, `smooth`, `wall` and
+Costs are switched on by weight in `set_costs`: `goal`, `goal_terminal`, `speed` (a target speed: going slower costs as well as going faster), `speed_over` with `speed_max` (a speed *limit*: only going over costs), `control`, `smooth`, `wall` and
 `collision` (against a `sim.Grid` set with `set_map`), `obstacle` (moving discs set with `set_obstacles`), and your own
 `cost` function. With `goal_along_path=True` the goal cost is the distance along the shortest path, so the vehicle goes
 round a wall instead of pressing against it:
@@ -63,6 +63,24 @@ fleet.set_goals(rng.uniform(-5, 5, (64, 2)))
 u = fleet.plan(np.zeros((64, 3)))                          # one control per agent
 print(u.shape)
 ```
+
+### Changing limits and parameters while it runs
+
+Limits and model parameters often change during a run: a turn-rate limit that follows the speed, a thrust limit that follows the
+battery, a water current that changes along the route. `set_limits` and `set_model_params` change them without making a new
+controller, so the plan (the warm start) is kept. They exist on `MPPI`, `ILQR` and `NMPC`:
+
+```python
+boat = fv.control.MPPI("boat", horizon=20, dt=0.5, samples=128, u_min=[0, -0.5], u_max=[6, 0.5], u_init=[3, 0], seed=4)
+boat.set_costs(goal=1.0, goal_terminal=3.0, speed_over=5.0, speed_max=4.0)
+boat.set_goals([40.0, 10.0])
+boat.plan([0, 0, 0, 0])
+boat.set_model_params(current=[0.8, -0.3])      # tau and current for 'boat'; wheelbase for 'bicycle'; drag for 'point_mass'
+boat.set_limits(u_max=[2.0, 0.5])               # None keeps a side; one value is used for every control
+print(boat.plan([0, 0, 0, 0]).round(2))
+```
+
+A model of your own (a Python step function) has parameters of its own: change those in your function.
 
 ### Variants are options
 
@@ -118,6 +136,19 @@ print(r["converged"], r["iterations"], r["X"][-1].round(2))
 
 `plan(x0)` is the receding-horizon form: it solves, shifts the plan and returns the first control.
 
+The cost is quadratic by default. For anything else, give a function of your own: `cost(t, x, u)` returns one value per row
+(rows of states and controls, `t` in seconds) and is added to the cost at every step. It does not have to be smooth: a speed
+limit, a norm or a heading cost near the goal all work, because the derivatives are finite differences taken in one call per
+step. The same function can be used with MPPI. `cost = None` switches it off.
+
+```python
+ilqr.cost = lambda t, x, u: 5000.0 * np.maximum(0.0, u[:, 0] - 1.0) ** 2     # a speed limit of 1, as a hinge
+ilqr.reset()
+r = ilqr.solve([0, 0, 1.0])
+print(r["U"][:, 0].max().round(2))
+ilqr.cost = None
+```
+
 **NMPC** adds hard constraints: control limits, state limits, keep-out discs and an exact end state, by an augmented
 Lagrangian around iLQR. When an obstacle sits exactly on the line from start to goal, a plain optimiser stalls; NMPC
 restarts from routes round it (`restarts=True`, the default):
@@ -131,6 +162,11 @@ r = nmpc.solve([0, 0, 0, 0])
 gap = np.min(np.hypot(r["X"][:, 0] - 3, r["X"][:, 1]) - 1.0)
 print(f"violation {r['max_violation']:.1e}, closest approach to the disc {gap:.2f} m")
 ```
+
+What a solve reports: `feasible` (the constraints are met), `converged` (the last iLQR run also stopped improving the cost before
+`max_iterations`), `cost_change` (how much the last step still improved it, as a fraction: the way to judge a solve that
+stopped at `max_iterations`), `iterations` (of the last run) and `total_iterations` (of all of them). A solve with `feasible=True` and
+`converged=False` has a good plan that could still get slightly cheaper.
 
 ## Feedback trackers
 

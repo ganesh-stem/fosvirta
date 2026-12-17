@@ -1,14 +1,14 @@
 # GPU
 
-Neural networks train and predict on an NVIDIA GPU with `device="gpu"`. The CUDA toolkit is not needed. You need:
+Neural networks train and predict on an NVIDIA GPU with `device="gpu"`, and so does MPPI (see [Planning and control](planning.md)). The CUDA toolkit is not needed. You need:
 
 - the NVIDIA driver (on WSL2, the Windows driver provides it);
-- NVRTC, CUDA's runtime compiler: `pip install nvidia-cuda-nvrtc-cu12`.
+- NVRTC, CUDA's runtime compiler: `pip install nvidia-cuda-nvrtc-cu12`, or `pip install "fosvirta[gpu]"`, which installs exactly that package. Any NVRTC that is found (see [Finding NVRTC](#finding-nvrtc)) works, so a CUDA installation is enough.
 
 ```python
 import fosvirta as fv
 print(fv.gpu.available())      # True when a GPU, its driver and NVRTC are found
-print(fv.gpu.info())           # the GPU's name and size, or what is missing
+print(fv.gpu.info())           # the GPU's name and size and which NVRTC was loaded (version, file), or what is missing
 ```
 
 The first time a GPU kernel is used it is compiled for your GPU, and the result is cached. Without a GPU, driver or

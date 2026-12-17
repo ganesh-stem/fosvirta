@@ -66,6 +66,7 @@ Iterative LQR / DDP trajectory optimisation (Tassa et al.): smooth, locally opti
 | name | type | description |
 |---|---|---|
 | `controls` | `object` |  |
+| `cost` |  | Your own running cost f(t, x, u) -> one value per row (t in seconds, x and u: rows of states and controls), added at every step to the quadratic cost; need not be smooth (derivatives are finite differences, in one call per step). None: off. |
 
 ### ILQR.plan
 
@@ -94,6 +95,22 @@ set_goal(goal: object) -> None
 ```
 
 A goal state for every step.
+
+### ILQR.set_limits
+
+```python
+set_limits(u_min: object | None = None, u_max: object | None = None) -> None
+```
+
+New control limits (one value or one per control; None keeps that side), e.g. a turn-rate limit that follows the speed. The plan is kept.
+
+### ILQR.set_model_params
+
+```python
+set_model_params(tau: object | None = None, current: object | None = None, wheelbase: object | None = None, drag: object | None = None) -> None
+```
+
+Change parameters of a built-in model (boat: tau, current; bicycle: wheelbase; point_mass: drag) without losing the plan: the warm start survives a new water current.
 
 ### ILQR.set_obstacles
 
@@ -193,7 +210,7 @@ Fixed control sequences (m, horizon, control_dim) tried in every call besides th
 set_costs(**costs) -> None
 ```
 
-Weights of the built-in costs (0 turns one off): goal and goal_terminal (per unit of distance to the goal; goal_along_path=True with a map measures it along the shortest path around the walls), speed with speed_target, control (per control, on u^2), smooth (change between steps), radius of the vehicle, wall and wall_margin, obstacle and obstacle_margin (squared intrusion into the margin), collision (per step in contact).
+Weights of the built-in costs (0 turns one off): goal and goal_terminal (per unit of distance to the goal; goal_along_path=True with a map measures it along the shortest path around the walls), speed with speed_target (two-sided: both too fast and too slow cost), speed_over with speed_max (a speed LIMIT: only going over costs, squared), control (per control, on u^2), smooth (change between steps), radius of the vehicle, wall and wall_margin, obstacle and obstacle_margin (squared intrusion into the margin), collision (per step in contact).
 
 ### MPPI.set_goals
 
@@ -203,6 +220,14 @@ set_goals(goals: object, velocities: object | None = None) -> None
 
 Each agent's goal position (n_agents x pos_dims) and optionally its velocity.
 
+### MPPI.set_limits
+
+```python
+set_limits(u_min: object | None = None, u_max: object | None = None) -> None
+```
+
+New control limits (one value or one per control; None keeps that side), e.g. a turn-rate limit that follows the speed. The plan is kept.
+
 ### MPPI.set_map
 
 ```python
@@ -210,6 +235,14 @@ set_map(grid: fosvirta.sim.Grid, cell: float = 1.0, origin: object | None = None
 ```
 
 Walls from an occupancy grid (cell: its size in world units; origin: the world position of its corner). Outside the grid counts as wall.
+
+### MPPI.set_model_params
+
+```python
+set_model_params(tau: object | None = None, current: object | None = None, wheelbase: object | None = None, drag: object | None = None) -> None
+```
+
+Change parameters of a built-in model (boat: tau, current; bicycle: wheelbase; point_mass: drag) without losing the plan: the warm start survives a new water current.
 
 ### MPPI.set_obstacles
 
@@ -235,6 +268,12 @@ NMPC(model: object = 'unicycle', horizon: int = 50, dt: float = 0.1, u_min: obje
 
 Nonlinear MPC with hard constraints: iLQR inside an augmented Lagrangian (ALTRO). Besides the control limits: state bounds x_min &lt;= x &lt;= x_max at every step, keep-out zones around moving obstacles (set_obstacles; hard, with obstacle_margin), and terminal_dims that must end exactly at the goal. Same models and costs as ILQR. solve(x0) returns ILQR's dict plus max_violation and outer_iterations; plan(x0) is receding horizon (warm starts the plan and the multipliers). A local solve can stall in front of an obstacle when start, obstacle and goal are in a line: with restarts=True (default) a stalled solve is repeated from routes that go round the worst-violated obstacle on each side (2D: left and right; 3D: four), keeping the best; solve()['detour'] says which route won (0: the plain solve).
 
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `cost` |  | Your own running cost f(t, x, u) -> one value per row (t in seconds, x and u: rows of states and controls), added at every step to the quadratic cost; need not be smooth (derivatives are finite differences, in one call per step). None: off. |
+
 ### NMPC.plan
 
 ```python
@@ -252,6 +291,22 @@ reset() -> None
 ```python
 set_goal(goal: object) -> None
 ```
+
+### NMPC.set_limits
+
+```python
+set_limits(u_min: object | None = None, u_max: object | None = None) -> None
+```
+
+New control limits (one value or one per control; None keeps that side), e.g. a turn-rate limit that follows the speed. The plan is kept.
+
+### NMPC.set_model_params
+
+```python
+set_model_params(tau: object | None = None, current: object | None = None, wheelbase: object | None = None, drag: object | None = None) -> None
+```
+
+Change parameters of a built-in model (boat: tau, current; bicycle: wheelbase; point_mass: drag) without losing the plan: the warm start survives a new water current.
 
 ### NMPC.set_obstacles
 
