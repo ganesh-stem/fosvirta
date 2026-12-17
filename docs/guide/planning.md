@@ -151,10 +151,16 @@ u = m.plan(np.zeros((2, 3)))
 On a laptop RTX 2050 such a plan with 16,384 samples and 50 steps takes about 3 ms; the same step and cost as Python functions on
 the CPU take about 75 ms, and the plans agree to 1e-14 in double precision. A mistake in your code comes back as the
 compiler's message with the line of your code (`gpu_cost(2): error: identifier "nonexistent" is undefined`). Your code runs on
-the GPU without checks: an out-of-range index there can crash the process, so index `p` and `x` with care. On the CPU `gpu_cost`
+the GPU as you wrote it (see the notes below). On the CPU `gpu_cost`
 and `gpu_step` are not used, so a controller that falls back to the CPU needs the Python `cost` and step as well.
 
-A model that the GPU runs can have at most 16 states and 8 controls, and `keep=0`.
+A few notes:
+
+- **Size.** There is no fixed limit on the number of states or controls: the kernel is compiled for your model's size (a larger
+  model uses more GPU memory per sample and runs slower, and each size is compiled once). `keep` must be 0 on the GPU.
+- **Speed costs.** A model of your own has no "speed" that fosvirta could know, so the built-in `speed` and `speed_over` costs do not
+  apply to it. Write the speed term in your `gpu_cost` (for example `return 5.0 * fmax(0.0, hypot(x[3], x[4]) - 2.0);`).
+- **Your code is not checked.** An index outside an array in your CUDA code is your responsibility, as in any CUDA program.
 
 ## iLQR, DDP and NMPC: optimise one smooth plan
 
