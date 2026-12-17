@@ -123,7 +123,38 @@ plans as the CPU, to rounding in double precision (`gpu_float=False`), and pays 
 m = fv.control.MPPI("unicycle", horizon=100, samples=16384, u_min=lo, u_max=hi, device="gpu")
 ```
 
-The GPU needs a built-in model and the built-in costs (no Python step function or cost), and `keep=0`.
+The built-in models and costs run on the GPU as they are. A Python function cannot run inside a GPU kernel, so a cost or
+model of your own is given as **CUDA code in a string**, which fosvirta compiles into the rollout kernel (no CUDA toolkit
+needed). You write only the body of a small function:
+
+- `gpu_cost`: the body of `double fv_cost(double t, const double* x, const double* u, const double* p, int a)`. It returns
+  the cost of one step (`t` in seconds, `x` the state after the step, `u` the controls of the step) and is added to the
+  built-in costs, like the Python `cost`.
+- `gpu_step`: the body of `void fv_step(double* x, const double* u, double dt, const double* p, int a)`. It advances the
+  state `x` one step. Use `model="custom"` with `state_dim` and `control_dim`, or give it beside a Python step function that
+  the CPU uses.
+- `p` holds the numbers from `set_gpu_params(values)`: a wind vector, a limit, or one value per agent (index with `a`).
+  They can change between calls without recompiling.
+
+```py
+# a boat pushed by a steady wind, and a limit on x that is different for every agent
+m = fv.control.MPPI("custom", n_agents=2, state_dim=3, control_dim=2, horizon=50, samples=16384,
+                    u_min=[0, -2], u_max=[3, 2], u_init=[1.5, 0], device="gpu",
+                    gpu_step="x[2] += u[1] * dt; x[0] += (u[0] * cos(x[2]) + 0.3) * dt; x[1] += (u[0] * sin(x[2]) - 0.1) * dt;",
+                    gpu_cost="const double d = x[0] - p[a]; return d > 0.0 ? 5.0 * d * d : 0.0;")
+m.set_gpu_params([2.0, 4.0])                      # the limit of each agent
+m.set_costs(goal=1.0, goal_terminal=4.0)
+m.set_goals([[9.0, 3.0], [9.0, -2.0]])
+u = m.plan(np.zeros((2, 3)))
+```
+
+On a laptop RTX 2050 such a plan with 16,384 samples and 50 steps takes about 3 ms; the same step and cost as Python functions on
+the CPU take about 75 ms, and the plans agree to 1e-14 in double precision. A mistake in your code comes back as the
+compiler's message with the line of your code (`gpu_cost(2): error: identifier "nonexistent" is undefined`). Your code runs on
+the GPU without checks: an out-of-range index there can crash the process, so index `p` and `x` with care. On the CPU `gpu_cost`
+and `gpu_step` are not used, so a controller that falls back to the CPU needs the Python `cost` and step as well.
+
+A model that the GPU runs can have at most 16 states and 8 controls, and `keep=0`.
 
 ## iLQR, DDP and NMPC: optimise one smooth plan
 

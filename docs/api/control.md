@@ -137,7 +137,7 @@ Optimise from x0 (warm-started from the last plan, or U0).
 ## MPPI
 
 ```python
-MPPI(model: object = 'unicycle', n_agents: int = 1, horizon: int = 20, dt: float = 0.1, samples: int = 256, sigma: object | None = None, u_min: object | None = None, u_max: object | None = None, u_init: object | None = None, temperature: float = 0.0, temperature_quantile: float = 0.05, noise_memory: float = 0.0, keep_nominal: bool = True, keep: int = 0, seed: int = 0, threads: int = 0, tau: float = 2.0, current: object | None = None, wheelbase: float = 2.7, dims: int = 2, drag: float = 0.0, state_dim: int = 0, control_dim: int = 0, pos_dims: int = 2, sampling: str = 'ar1', noise_exponent: object | None = None, support_points: int = 0, explore_fraction: float = 0.0, control_cost: float = 0.0, weighting: str = 'exponential', ess_target: float = 0.1, elite_fraction: float = 0.1, tsallis_r: float = 2.0, average_clamped: bool = False, iterations: int = 1, first_iterations: int = 0, anneal_iterations: float = 1.0, anneal_horizon: float = 1.0, adapt_sigma: bool = False, sigma_smoothing: float = 0.0, sigma_floor: float = 0.05, device: str = 'cpu', gpu_float: bool = True, min_turn_radius: float = 0.0, turn_speed_floor: float = 0.0) -> None
+MPPI(model: object = 'unicycle', n_agents: int = 1, horizon: int = 20, dt: float = 0.1, samples: int = 256, sigma: object | None = None, u_min: object | None = None, u_max: object | None = None, u_init: object | None = None, temperature: float = 0.0, temperature_quantile: float = 0.05, noise_memory: float = 0.0, keep_nominal: bool = True, keep: int = 0, seed: int = 0, threads: int = 0, tau: float = 2.0, current: object | None = None, wheelbase: float = 2.7, dims: int = 2, drag: float = 0.0, state_dim: int = 0, control_dim: int = 0, pos_dims: int = 2, sampling: str = 'ar1', noise_exponent: object | None = None, support_points: int = 0, explore_fraction: float = 0.0, control_cost: float = 0.0, weighting: str = 'exponential', ess_target: float = 0.1, elite_fraction: float = 0.1, tsallis_r: float = 2.0, average_clamped: bool = False, iterations: int = 1, first_iterations: int = 0, anneal_iterations: float = 1.0, anneal_horizon: float = 1.0, adapt_sigma: bool = False, sigma_smoothing: float = 0.0, sigma_floor: float = 0.05, device: str = 'cpu', gpu_float: bool = True, min_turn_radius: float = 0.0, turn_speed_floor: float = 0.0, gpu_cost: str = '', gpu_step: str = '') -> None
 ```
 
 Model predictive path integral control for many agents at once. Every plan(states): for each agent, `samples` noisy control sequences around its plan (`horizon` steps of `dt` s) are rolled through the vehicle model and scored; the plan moves to their mean weighted by exp(-cost / temperature). Returns the first control of each plan; shift() moves the plans on a step (act() does both).
@@ -150,7 +150,7 @@ Sampling: sampling='ar1' (noise_memory), 'colored' (power spectrum 1/f^noise_exp
 
 Several updates per call: iterations (first_iterations for the first call). CEM: weighting='cem' (the elite_fraction best, equally weighted) with iterations > 1 and adapt_sigma (refit the spread per step to the elites; sigma_smoothing, sigma_floor). DIAL-MPC: iterations > 1 with anneal_iterations (spread times this per iteration, e.g. 0.5) and anneal_horizon (times this^(horizon-1-h): narrower near the start, e.g. 0.9). Biased-MPPI: plan(states, candidates=...) tries other controllers' sequences for this call, m per agent.
 
-device='gpu': rollouts and weighted means on the NVIDIA GPU (no CUDA toolkit needed) for the built-in models and costs, with the same noise as the CPU. gpu_float=True (default): single precision, fast; False: double, the CPU's plans to rounding.
+device='gpu': rollouts and weighted means on the NVIDIA GPU (no CUDA toolkit needed) for the built-in models and costs, with the same noise as the CPU. Your own cost and model run there too, as CUDA code: gpu_cost is the body of double fv_cost(double t, const double\* x, const double\* u, const double\* p, int a) (the cost of one step, added to the built-in ones, like cost) and gpu_step the body of void fv_step(double\* x, const double\* u, double dt, const double\* p, int a) (advance the state x one step; model='custom' with state_dim and control_dim, or beside a Python step function that the CPU uses); p holds set_gpu_params(values), a is the agent. They are compiled into the kernel when first used (errors show the compiler's message with the line of your code). On the CPU they are not used.  gpu_float=True (default): single precision, fast; False: double, the CPU's plans to rounding.
 
 **Attributes**
 
@@ -160,6 +160,7 @@ device='gpu': rollouts and weighted means on the NVIDIA GPU (no CUDA toolkit nee
 | `control_dim` | `int` |  |
 | `cost` |  | An extra cost f(t, x, u) -> one value per row, added every step (None: no extra cost). |
 | `costs` | `dict` |  |
+| `gpu_params` | `object` |  |
 | `n_agents` | `int` |  |
 | `path_costs` |  | The costs of those samples. |
 | `paths` |  | With keep > 0: the states along the first `keep` samples of the last plan() (n_agents, keep, horizon + 1, state_dim). |
@@ -219,6 +220,14 @@ set_goals(goals: object, velocities: object | None = None) -> None
 ```
 
 Each agent's goal position (n_agents x pos_dims) and optionally its velocity.
+
+### MPPI.set_gpu_params
+
+```python
+set_gpu_params(values: object | None = None) -> None
+```
+
+The numbers your CUDA code (gpu_cost, gpu_step) reads as p[0], p[1], ...: a wind vector, a limit, one value per agent (index with a). They can change between calls without recompiling.
 
 ### MPPI.set_limits
 
