@@ -32,7 +32,7 @@ Everything is imported with `import fosvirta as fv`; the areas are submodules.
 | `fosvirta.nn` | [neural networks](guide/nn.md) |
 | `fosvirta.rl` | [reinforcement learning](guide/rl.md) |
 | `fosvirta.anomaly` | [anomaly detection](guide/anomaly.md) |
-| `fosvirta.sim`, `fosvirta.control` | [simulation and control](guide/sim.md) |
+| `fosvirta.sim`, `fosvirta.control` | [simulation and control](guide/sim.md), [planning and control](guide/planning.md), [3D scans](guide/scans.md) |
 | `fosvirta.deploy`, `fosvirta.web` | [exporting models](guide/deploy.md) |
 | `fosvirta.gpu` | [GPU support](guide/gpu.md) |
 | `fosvirta.live` | [live training dashboard](guide/dashboard.md) |

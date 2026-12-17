@@ -1,0 +1,176 @@
+# Planning and control
+
+`fosvirta.control` plans and controls many vehicles in one call: sampling-based planners (MPPI and its variants),
+trajectory optimisation (iLQR, DDP and constrained NMPC), feedback trackers, a QP solver and safety filters. The vehicle
+models are built in (`unicycle`, `boat`, `bicycle`, `point_mass` for drones), or you give your own step function.
+Everything runs multithreaded, and the same seed gives the same plans on any number of threads.
+
+## MPPI: try many plans, blend the best
+
+MPPI (model predictive path integral control) draws hundreds of noisy control sequences around the current plan, rolls
+each through the vehicle model, scores it, and moves the plan to the average of the sequences weighted by how cheap they
+were. `act(state)` plans, returns the first control and shifts the plan on one step:
+
+```python
+import numpy as np
+import fosvirta as fv
+
+lo, hi = np.array([0.0, -2.0]), np.array([2.0, 2.0])      # speed, turn rate
+mppi = fv.control.MPPI("unicycle", horizon=30, dt=0.1, samples=512, u_min=lo, u_max=hi,
+                       u_init=[1, 0], seed=1)
+mppi.set_costs(goal=1.0, goal_terminal=5.0, smooth=0.1)
+mppi.set_goals([5.0, 3.0])
+
+x = np.array([0.0, 0.0, 0.0])                              # x, y, heading
+for _ in range(120):
+    u = mppi.act(x)
+    x[2] += u[1] * 0.1
+    x[:2] += u[0] * 0.1 * np.array([np.cos(x[2]), np.sin(x[2])])
+print(f"{np.hypot(5 - x[0], 3 - x[1]):.2f} m from the goal")
+```
+
+Costs are switched on by weight in `set_costs`: `goal`, `goal_terminal`, `speed`, `control`, `smooth`, `wall` and
+`collision` (against a `sim.Grid` set with `set_map`), `obstacle` (moving discs set with `set_obstacles`), and your own
+`cost` function. With `goal_along_path=True` the goal cost is the distance along the shortest path, so the vehicle goes
+round a wall instead of pressing against it:
+
+```python
+g = np.zeros((12, 20), np.uint8)
+g[0, :] = g[-1, :] = g[:, 0] = g[:, -1] = 1
+g[1:8, 9:11] = 1                                           # a wall with a gap at the top
+grid = fv.sim.Grid(g)
+
+m = fv.control.MPPI("unicycle", horizon=40, dt=0.1, samples=512, sigma=[0.6, 1.0], u_min=lo, u_max=hi,
+                    u_init=[1, 0], noise_memory=0.5, seed=3)
+m.set_costs(goal=1, goal_terminal=5, goal_along_path=True, radius=0.4, wall=20, wall_margin=0.6, collision=1000)
+m.set_map(grid)
+m.set_goals([16.0, 3.0])
+x = np.array([3.0, 3.0, 0.0])
+for _ in range(300):
+    u = m.act(x)
+    x[2] += u[1] * 0.1
+    x[:2] += u[0] * 0.1 * np.array([np.cos(x[2]), np.sin(x[2])])
+print(f"{np.hypot(16 - x[0], 3 - x[1]):.2f} m from the goal, round the wall")
+```
+
+For many vehicles, make the planner with `n_agents` and give one row per agent. All agents plan in parallel:
+
+```python
+rng = np.random.default_rng(0)
+fleet = fv.control.MPPI("unicycle", n_agents=64, horizon=20, samples=256, u_min=lo, u_max=hi, u_init=[1, 0])
+fleet.set_costs(goal=1.0)
+fleet.set_goals(rng.uniform(-5, 5, (64, 2)))
+u = fleet.plan(np.zeros((64, 3)))                          # one control per agent
+print(u.shape)
+```
+
+### Variants are options
+
+The variants of MPPI are options of the one class, so they combine:
+
+| Want | Option |
+|---|---|
+| Smooth controls | `sampling="rate"` (noise on the rate, integrated), `support_points=8` (noise at a few points, linear in between), `smooth` cost |
+| Correlated noise | `noise_memory` (AR(1)), `sampling="colored"` with `noise_exponent` |
+| A fixed effective sample size | `weighting="ess"`, `ess_target` |
+| Exactly zero weight for poor samples | `weighting="tsallis"` |
+| Cross-entropy method | `weighting="cem"`, `iterations=3`, `adapt_sigma=True` |
+| Diffusion-style annealing (DIAL-MPC) | `iterations=4`, `anneal_iterations=0.5`, `anneal_horizon=0.9` |
+| Recovery after a shove | `explore_fraction=0.1` |
+| Plans guessed by another controller | `plan(states, candidates=...)` (biased MPPI) |
+
+```python
+cem = fv.control.MPPI("unicycle", horizon=30, samples=256, u_min=lo, u_max=hi, u_init=[1, 0],
+                      weighting="cem", iterations=3, adapt_sigma=True)
+dial = fv.control.MPPI("unicycle", horizon=30, samples=256, u_min=lo, u_max=hi, u_init=[1, 0],
+                       iterations=4, anneal_iterations=0.5, anneal_horizon=0.9)
+for p in (cem, dial):
+    p.set_costs(goal=1.0, goal_terminal=5.0)
+    p.set_goals([5.0, 3.0])
+    print(p.plan([0.0, 0.0, 0.0]).round(2))
+```
+
+### On a GPU
+
+With an NVIDIA GPU, `device="gpu"` runs the rollouts and weighted means there (no CUDA toolkit needed). It makes the same
+plans as the CPU, to rounding in double precision (`gpu_float=False`), and pays off with thousands of samples per agent:
+
+```py
+m = fv.control.MPPI("unicycle", horizon=100, samples=16384, u_min=lo, u_max=hi, device="gpu")
+```
+
+The GPU needs a built-in model and the built-in costs (no Python step function or cost), and `keep=0`.
+
+## iLQR, DDP and NMPC: optimise one smooth plan
+
+iLQR linearises the model and makes the cost quadratic around the current plan, solves for the best change backwards
+through time, and repeats. The plans are smooth and locally optimal, and it also returns feedback gains `K`
+(`u = U + K (x - X)`). It is the fast choice for one vehicle or a few; MPPI is the choice when the cost is not smooth.
+Control limits are respected exactly. `ddp=True` adds second derivatives.
+
+```python
+ilqr = fv.control.ILQR("unicycle", horizon=40, dt=0.1, u_min=[0, -2], u_max=[2, 2], u_init=[0.5, 0],
+                       R=[0.05, 0.05], Qf=[100, 100, 10])
+ilqr.set_goal([3, 2, 0])                                   # x, y, heading
+r = ilqr.solve([0, 0, 1.0])
+print(r["converged"], r["iterations"], r["X"][-1].round(2))
+```
+
+`plan(x0)` is the receding-horizon form: it solves, shifts the plan and returns the first control.
+
+**NMPC** adds hard constraints: control limits, state limits, keep-out discs and an exact end state, by an augmented
+Lagrangian around iLQR. When an obstacle sits exactly on the line from start to goal, a plain optimiser stalls; NMPC
+restarts from routes round it (`restarts=True`, the default):
+
+```python
+nmpc = fv.control.NMPC("point_mass", horizon=60, dt=0.1, u_min=[-3], u_max=[3], Q=[50, 50, 0, 0], R=[0.01],
+                       Qf=[100, 100, 10, 10])
+nmpc.set_goal([6, 0, 0, 0])                                # x, y, vx, vy
+nmpc.set_obstacles([3, 0, 0, 0, 1.0])                      # a disc of radius 1 at (3, 0)
+r = nmpc.solve([0, 0, 0, 0])
+gap = np.min(np.hypot(r["X"][:, 0] - 3, r["X"][:, 1]) - 1.0)
+print(f"violation {r['max_violation']:.1e}, closest approach to the disc {gap:.2f} m")
+```
+
+## Feedback trackers
+
+To follow a planned path at a high rate, there are `lqr` (with `linearize` for the built-in models), `pure_pursuit` and
+`stanley` for cars and boats following a polyline, and `se3_control` for multirotors (geometric control on SE(3)).
+A planner's own gains also give time-varying LQR along its trajectory.
+
+```python
+A, B = fv.control.linearize("point_mass", [0, 0, 0, 0], [0, 0], dt=0.1)
+K, P = fv.control.lqr(A, B, np.eye(4), 0.1 * np.eye(2))
+print(K.shape)                                             # u = -K x
+```
+
+## A safety filter for many agents
+
+`cbf_safe` changes the commands as little as possible so that agents stay clear of each other and of obstacles (control
+barrier functions, solved as a small QP per agent). Where two agents meet face to face a filter alone leaves them
+stuck, so `cbf_safe` first turns their commands to the right (`yield_right`, on by default):
+
+```python
+p = np.array([[-4.0, 0.0], [4.0, 0.0]])
+goal = np.array([[4.0, 0.0], [-4.0, 0.0]])
+for _ in range(800):
+    want = np.clip(goal - p, -1, 1)                        # what each agent would like to do
+    v = fv.control.cbf_safe(want, p, radii=0.5, alpha1=2.0, margin=0.05)
+    p = p + v * 0.05
+print(np.linalg.norm(goal - p, axis=1).round(2), "m from their goals")
+```
+
+`cbf_filter` takes constraints of your own, and `solve_qp` is the general quadratic-program solver underneath
+(minimise `1/2 x'Px + q'x` subject to `l <= Ax <= u`), with warm starts and infeasibility certificates:
+
+```python
+P, q = np.eye(2), np.array([-1.0, -1.0])
+A = np.array([[1.0, 1.0]])
+res = fv.control.solve_qp(P, q, A, [-np.inf], [1.0])
+print(res["status"], res["x"].round(3))
+```
+
+## Path planners
+
+Planners for a whole route live in `fosvirta.sim`: `plan_path` with `planner="rrt_star"`, `"fmt_star"` or `"bit_star"`
+(see [Simulation and control](sim.md)).

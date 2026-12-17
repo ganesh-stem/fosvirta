@@ -1,7 +1,7 @@
 # License
 
-fosvirta is free to use, including commercially. The one condition is **credit** when you distribute a product
-that includes it, or offer a product or service that uses it. No credit is needed for personal use or use inside your
+fosvirta is free to use, including commercially. The one condition is an **acknowledgement** when you distribute a product
+that includes it, or offer a product or service that uses it, the way software is normally acknowledged. No acknowledgement is needed for personal use or use inside your
 own organization.
 
 The full text, also in the [repository](https://github.com/ganesh-stem/fosvirta/blob/main/LICENSE):
@@ -24,27 +24,34 @@ is not distributed.
    purpose, including commercial purposes, on any number of devices. You may
    build programs and services that use the Software, and distribute those
    programs, provided that the Software itself is included only in its
-   unmodified form, together with this license, that you give credit as
-   section 3 requires, and that your users obtain no rights to the Software
+   unmodified form, together with this license, that you give the
+   acknowledgement section 3 requires, and that your users obtain no rights to the Software
    beyond those given in this license.
 
 2. Redistribution. You may share unmodified copies of the Software, including
    this license and all notices in it, free of charge. You may not sell the
    Software on its own, rent or lease it, or present it as your own work.
 
-3. Attribution. If you distribute a product that includes the Software, or
-   offer others a product or service that uses it (for example an application,
-   a library, a device or an online service), you must give credit to
-   fosvirta in a place where your users can reasonably find it, such as the
-   product's documentation, its "About" screen, or its credits or notices
-   file. The credit must read, or say in substance:
+3. Acknowledgement. If you distribute a product that includes the Software,
+   or offer others a product or service that uses it (for example an
+   application, a library, a device or an online service), you must
+   acknowledge fosvirta in a place where your users can reasonably find it,
+   such as the product's documentation, its "About" screen, or its
+   acknowledgements or notices file.
 
-       This product uses fosvirta, (c) The fosvirta authors.
+   Give the acknowledgement the way software is normally acknowledged: name the
+   Software and its authors, and include a link to the project. Present it in
+   the style you use for your other third-party acknowledgements. For example:
+
+       fosvirta, (c) The fosvirta authors.
        https://github.com/ganesh-stem/fosvirta
 
-   No credit is needed when you use the Software only for yourself or inside
-   your own organization, without making a product or service that uses it
-   available to others.
+   The example shows the information required, not fixed wording: you may
+   adapt the wording and format to suit your product.
+
+   No acknowledgement is needed when you use the Software only for yourself
+   or inside your own organization, without making a product or service that
+   uses it available to others.
 
 4. Restrictions. Except to the extent that applicable law expressly permits it
    despite this restriction, you may not:

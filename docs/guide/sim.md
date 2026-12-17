@@ -1,8 +1,10 @@
 # Simulation and control
 
 `fosvirta.sim` provides the sensing and planning that simulations of robots, vehicles and game agents need, for many
-agents in one call: LiDAR ray casting, local maps, collision tests, path planning and map generators, in 2-D grids and
-3-D worlds of boxes. `fosvirta.control` provides PID controllers and an attitude filter.
+agents in one call: LiDAR ray casting, local maps, collision tests, route planners, collision avoidance, pickup tours,
+a search map for lost targets and map generators, in 2-D grids and 3-D worlds of boxes. 3-D scans and change detection
+are in [3D scans](scans.md). `fosvirta.control` provides PID controllers, an attitude filter and the planners and
+controllers described in [Planning and control](planning.md).
 
 ## Grids
 
@@ -98,6 +100,91 @@ print(dist.shape)
 `clearance(points, max_distance)` gives the distance from each point to the nearest box, and `sphere_hits(centers,
 radius)` tests spheres against the boxes.
 
+## Route planners
+
+`plan_path` finds a collision-free route for a robot of a given radius with a sampling planner: `"rrt_star"` (grows a tree
+and rewires it so the path keeps getting shorter), `"fmt_star"` (one pass over a fixed batch of samples) or `"bit_star"`
+(batches of samples searched in order of a heuristic, only where the path can still improve). They work in a 2-D `Grid`, in a
+3-D `BoxWorld`, or with a function of your own that says which points are free. `shortcut_path` joins random pairs of a path's
+points where the straight edge is free, and `path_valid` checks a whole path.
+
+```python
+cells = np.zeros((40, 40), np.uint8)
+cells[0, :] = cells[-1, :] = cells[:, 0] = cells[:, -1] = 1
+cells[1:31, 12:14] = 1
+cells[9:39, 26:28] = 1
+walls = sim.Grid(cells)
+lo, hi = [0, 0], [40, 40]
+r = sim.plan_path(walls, [5.5, 5.5], [34.5, 34.5], lo, hi, planner="bit_star", radius=0.4,
+                  time_limit=0, max_samples=4000, seed=1)
+short = sim.shortcut_path(walls, r["path"], lo, hi, radius=0.4)
+print(r["solved"], round(r["cost"], 1), len(r["path"]), "->", len(short), "points;",
+      sim.path_valid(walls, short, lo, hi, radius=0.4))
+```
+
+Without a time limit they stop at `max_samples`; with `time_limit` (seconds) they stop earlier and the path is the best
+found so far. The same call plans through the hole of a wall in a `BoxWorld`.
+
+## Avoiding collisions between agents
+
+`avoid` gives every agent a new velocity close to the one it wants, that keeps it clear of the others, of moving obstacles
+and of walls for the next few seconds (sampled reciprocal velocity obstacles: agents share the avoiding, so they do not
+oscillate). `colregs=True` adds the rules of the road for vessels. Eight agents crossing a circle through its centre:
+
+```python
+n, radius = 8, 0.5
+ang = np.linspace(0, 2 * np.pi, n, endpoint=False)
+p = 10 * np.c_[np.cos(ang), np.sin(ang)]
+goal = -p
+v = np.zeros((n, 2))
+closest = np.inf
+for _ in range(400):
+    want = goal - p
+    pref = want / np.maximum(np.linalg.norm(want, axis=1, keepdims=True), 1e-9)
+    v = sim.avoid(p, v, pref, radius, margin=1.1, speeds=[1, 0.75, 0.5, 0.25, 0]).astype(float)
+    p = p + v * 0.1
+    d = np.linalg.norm(p[:, None] - p[None], axis=2) + np.eye(n) * 1e9
+    closest = min(closest, d.min() - 2 * radius)
+print("they all arrive:", bool((np.linalg.norm(goal - p, axis=1) < 0.6).all()), "- closest gap", round(closest, 2), "m")
+```
+
+For a guarantee on the commands of any controller, use the control-barrier safety filter in
+[Planning and control](planning.md#a-safety-filter-for-many-agents).
+
+## Collecting moving targets
+
+`plan_pickups` finds the best order in which to collect targets that move: each leg intercepts its target at full speed. A
+tour is worth the sum of each target's value, discounted by `tau` with the arrival time, for pickups made before their deadline,
+within a time limit and a capacity. It tries every order exactly (branch and bound over up to 16 targets, in parallel), and
+`intercept_time` is the single-leg calculation.
+
+```python
+rng = np.random.default_rng(1)
+pos, vel = rng.uniform(-80, 80, (8, 2)), rng.normal(0, 0.5, (8, 2))
+value = rng.uniform(1, 3, 8)
+tour = sim.plan_pickups([0, 0], 2.0, pos, vel, value, tau=100)
+print("order", tour["order"], "value", round(tour["value"], 2), "- tried", tour["tours_tried"], "partial tours")
+```
+
+## Searching for a lost target
+
+`SearchMap` keeps a cloud of weighted particles for where a lost or moving target may be, in 2-D or 3-D. After each look by
+searchers that found nothing, `observe_miss` lowers the weights where they could have seen it (range falloff, field of view,
+line of sight past walls); `observe_hit` updates after a sighting; `advance` moves the particles with drift and spread;
+`look_value` scores a planned look before it is made, and `density` gives a map of where to look next.
+
+```python
+sm = sim.SearchMap(20000, 2, seed=3)
+sm.init_box([0, 0], [100, 100])
+searchers = np.array([[20.0, 30.0, 0.3], [60.0, 70.0, 2.0]])   # x, y, heading
+print("chance this look finds it:", round(sm.look_value(searchers, p0=0.9, range=8.0, max_range=25.0, fov=2.0,
+                                                          line_of_sight=False), 3))
+sm.observe_miss(searchers, p0=0.9, range=8.0, max_range=25.0, fov=2.0, line_of_sight=False)
+sm.advance(1.0, drift=[0.3, 0.1], diffusion=0.5)
+where = sm.density(10, 10, 10.0)                               # probability per 10 m cell
+print(where.shape, round(float(where.sum()), 3))
+```
+
 ## Control
 
 `PID(kp, ki, kd, out_min, out_max)` steers a value to a target. `update(setpoint, measurement, dt)` returns the
@@ -114,11 +201,12 @@ print("position after 8 s:", round(x, 3))         # the target is 1
 ```
 
 `i_limit` bounds the integral term (anti-windup) and `d_filter` smooths the derivative. `ComplementaryFilter(alpha)`
-estimates roll and pitch from a gyroscope and an accelerometer.
+estimates roll and pitch from a gyroscope and an accelerometer. For planners that choose the controls themselves (MPPI,
+iLQR, NMPC), trackers and safety filters, see [Planning and control](planning.md).
 
 ## Reinforcement learning on maps
 
 `fv.rl.GridNavigation` turns these maps into a ready reinforcement-learning environment with many robots at once. See
 [Reinforcement learning](rl.md#built-in-environments).
 
-Next: [Deploying models](deploy.md).
+Next: [Planning and control](planning.md), [3D scans](scans.md), then [Deploying models](deploy.md).

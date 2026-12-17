@@ -79,6 +79,8 @@ nav:
           - Reinforcement learning: guide/rl.md
           - Anomaly detection: guide/anomaly.md
           - Simulation and control: guide/sim.md
+          - Planning and control: guide/planning.md
+          - 3D scans and change detection: guide/scans.md
       - Production:
           - Deploying models: guide/deploy.md
           - Clusters: guide/clusters.md

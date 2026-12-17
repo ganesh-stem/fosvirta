@@ -10,8 +10,8 @@ package. The same text is available in Python with `help()`, for example `help(f
 | [`fosvirta.nn`](nn.md) | `Sequential`, layers, optimizers, learning-rate schedules |
 | [`fosvirta.rl`](rl.md) | `Agent`, action spaces, environments, wrappers, `train_parallel`, `summarize` |
 | [`fosvirta.anomaly`](anomaly.md) | `WindowFeatures`, `ReconstructionDetector`, `Alarm`, `Cusum` |
-| [`fosvirta.sim`](sim.md) | `Grid`, `BoxWorld`, ray casting, maps, paths, generators |
-| [`fosvirta.control`](control.md) | `PID`, `ComplementaryFilter` |
+| [`fosvirta.sim`](sim.md) | `Grid`, `BoxWorld`, ray casting, maps, generators, `plan_path`, `avoid`, `plan_pickups`, `SearchMap`, `VoxelMap`, `icp`, `m3c2` |
+| [`fosvirta.control`](control.md) | `MPPI`, `ILQR`, `NMPC`, trackers, `solve_qp`, `cbf_safe`, `PID`, `ComplementaryFilter` |
 | [`fosvirta.deploy`](deploy.md) | `export_onnx`, `export_cpp` |
 | [`fosvirta.web`](web.md) | browser export |
 | [`fosvirta.gpu`](gpu.md) | `available`, `info`, `matmul` |

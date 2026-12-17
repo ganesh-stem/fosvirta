@@ -5,7 +5,7 @@ hide:
 
 # fosvirta
 
-**fosvirta** is a fast analytics and machine-learning engine for Python, written from scratch. One package covers
+**fosvirta** is a fast analytics and machine-learning engine for Python. One package covers
 data loading and SQL, machine learning, neural networks, reinforcement learning, anomaly detection, simulation
 sensors, model export and distributed computing, all running multithreaded outside Python.
 
@@ -86,7 +86,19 @@ print("training accuracy:", fv.ml.accuracy_score(y, model.predict(X)))
 
     ---
 
-    LiDAR ray casting for thousands of agents, maps, path planning, PID control.
+    LiDAR ray casting for thousands of agents, maps, route planners, collision avoidance, a search map for lost targets.
+
+-   :material-vector-curve: **[Planning and control](guide/planning.md)**
+
+    ---
+
+    MPPI and CEM on the CPU or a GPU, iLQR, constrained NMPC, trackers, a QP solver and safety filters.
+
+-   :material-layers-triple-outline: **[3D scans and change detection](guide/scans.md)**
+
+    ---
+
+    A 3D voxel map, ICP alignment, M3C2 distances with levels of detection, change objects and creep over time.
 
 -   :material-export: **[Deploying models](guide/deploy.md)**
 
@@ -110,5 +122,5 @@ print("training accuracy:", fv.ml.accuracy_score(y, model.predict(X)))
 
 ## License
 
-fosvirta is free to use, including commercially. The one condition is credit when you redistribute it or ship a
+fosvirta is free to use, including commercially. The one condition is an acknowledgement, in the way software is normally acknowledged, when you redistribute it or ship a
 product that includes it. See the [license](license.md).

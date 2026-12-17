@@ -76,7 +76,7 @@ Options (all algorithms): gamma, seed, num_threads, lr, optimizer / actor_optimi
 act(obs: object, explore: bool = True, mask: object | None = None, bias: object | None = None) -> object
 ```
 
-Actions for the observations (one row per environment): an int / int array (Discrete) or floats in [low, high] (Box). explore=False: the greedy policy, nothing is recorded. Discrete only: mask (n_envs x n, truthy = allowed) restricts the choice (exploration included), bias (n_envs x n) is added to the Q-values / logits (residual policies).
+Actions for the observations (one row per environment): an int / int array (Discrete) or floats in [low, high] (Box). explore=False: the greedy policy, nothing is recorded, and any number of rows is accepted (e.g. evaluate 8 robots with an agent trained on 16). Discrete only: mask (n_envs x n, truthy = allowed) restricts the choice (exploration included), bias (n_envs x n) is added to the Q-values / logits (residual policies).
 
 ### Agent.evaluate
 
@@ -241,6 +241,7 @@ A batched environment: n_envs environments that step together in one call. Train
 | `goals` |  | GridNavigation: goals (n_envs, 2). |
 | `n_envs` | `int` | Number of environments stepped together. |
 | `observation_size` | `int` | Size (or shape) of one observation. |
+| `outcomes` |  | GridNavigation: how each environment's episode stands, (n_envs,) integers: 0 running, 1 reached the goal, 2 crashed, 3 ran out of time (max_steps). Kept until the environment is reset. |
 | `poses` |  | GridNavigation: robot poses (n_envs, 3) as (x, y, heading). |
 
 ### VecEnv.map
@@ -265,7 +266,7 @@ Start a new episode in every environment (seeds: one per environment). Returns (
 step(actions: object) -> tuple
 ```
 
-Advance every environment one step: (obs, reward, terminated, truncated). Ended episodes are not reset here: call reset, or let Agent.train do it.
+Advance every environment one step: (obs, reward, terminated, truncated). Ended episodes are not reset here: call reset, or let Agent.train do it. GridNavigation: an ended environment stands still and returns reward 0 and the same end flags until it is reset.
 
 ## WrappedEnv
 
@@ -352,7 +353,7 @@ The last k observations of env (built-in or Python) as one (k, observation_size)
 GridNavigation(n_envs: int = 16, map: str = 'obstacles', size: int = 40, obstacles: int = 14, new_map_each_episode: bool = True, map_seed: int = 7, rays: int = 16, max_range: float = 8.0, radius: float = 0.5, dt: float = 0.10000000149011612, max_speed: float = 3.0, max_turn: float = 3.0, goal_radius: float = 1.0, min_goal_distance: float = 8.0, max_steps: int = 400, continuous: bool = False, crash_ends: bool = True, path_progress: bool = False, goal_reward: float = 10.0, crash_penalty: float = 5.0, step_penalty: float = 0.009999999776482582, threads: int = 0) -> fosvirta.rl.VecEnv
 ```
 
-Robots on 2D maps (obstacles, rooms, caves, maze or open) must reach a goal: a batched environment built from fosvirta.sim, so training runs without Python in the loop. Observations (rays + 4): LiDAR / max_range, goal distance / size, sin and cos of the goal's bearing, steps / max_steps. Actions: 5 moves (ahead, ahead-left, ahead-right, turn left, turn right) or continuous (turn, speed) in [-1, 1] x [0, 1]. Reward: progress to the goal (straight, or along the shortest path with path_progress) - step_penalty, + goal_reward, - crash_penalty (a crash ends the episode when crash_ends).
+Robots on 2D maps (obstacles, rooms, caves, maze or open) must reach a goal: a batched environment built from fosvirta.sim, so training runs without Python in the loop. Observations (rays + 4): LiDAR / max_range, goal distance / size, sin and cos of the goal's bearing, steps / max_steps. Actions: 5 moves (ahead, ahead-left, ahead-right, turn left, turn right) or continuous (turn, speed) in [-1, 1] x [0, 1]. Reward: progress to the goal (straight, or along the shortest path with path_progress) - step_penalty, + goal_reward, - crash_penalty (a crash ends the episode when crash_ends). outcomes tells reached, crashed and timed out apart. Ended environments are not reset automatically: they stand still with reward 0 until reset (Agent.train resets them). size is the map side in cells for every map type (a maze is padded with wall to it); rooms are joined by corridors at least 2 cells and the robot's diameter wide.
 
 ## Navigation
 
@@ -408,7 +409,7 @@ Load a saved Agent.
 measure_speed(env: object, algorithm: str, seconds: float = 2.0, **options) -> float
 ```
 
-Training speed in environment steps per second (after the replay warm-up): to size step budgets that fit a time budget.
+Training speed in environment steps per second (after the replay warm-up): to size step budgets that fit a time budget. env: a built-in Env, or a batched environment (GridNavigation, BatchEnv; every row counts as a step, and the agent is built with n_envs=env.n_envs).
 
 ## student_t_quantile
 
