@@ -293,7 +293,7 @@ CART classification tree on binned features: exact (scikit-learn's splits) when 
 | `n_features_in_` | `int` | Number of features seen during fit. |
 | `n_iter_` | `int` | Number of iterations run by the solver. |
 | `node_count_` | `int` | Total number of nodes over all trees. |
-| `train_score_` |  | Gradient boosting with early stopping: minus the mean training loss before the first iteration and after each one. |
+| `train_score_` |  | Gradient boosting with early stopping: minus the mean training loss before the first iteration and after each one fitted (also the iterations keep_best cut off). |
 | `tree_count_` | `int` | Number of trees in the fitted model. |
 | `validation_score_` |  | The same on the held-out validation rows (empty without them). |
 
@@ -347,7 +347,7 @@ CART regression tree (squared error) on binned features.
 | `n_features_in_` | `int` | Number of features seen during fit. |
 | `n_iter_` | `int` | Number of iterations run by the solver. |
 | `node_count_` | `int` | Total number of nodes over all trees. |
-| `train_score_` |  | Gradient boosting with early stopping: minus the mean training loss before the first iteration and after each one. |
+| `train_score_` |  | Gradient boosting with early stopping: minus the mean training loss before the first iteration and after each one fitted (also the iterations keep_best cut off). |
 | `tree_count_` | `int` | Number of trees in the fitted model. |
 | `validation_score_` |  | The same on the held-out validation rows (empty without them). |
 
@@ -550,31 +550,40 @@ score(X: object, y: object) -> float
 ## HistGradientBoostingClassifier
 
 ```python
-HistGradientBoostingClassifier(learning_rate: float = 0.1, max_iter: int = 100, max_leaf_nodes: object = 31, max_depth: object | None = None, min_samples_leaf: int = 20, l2_regularization: float = 0.0, max_bins: int = 255, early_stopping: object = 'auto', validation_fraction: object | None = 0.1, n_iter_no_change: int = 10, tol: float = 1e-07, seed: int = 0, num_threads: int = 0, gradient_bits: object | None = None) -> None
+HistGradientBoostingClassifier(learning_rate: float = 0.1, max_iter: int = 100, max_leaf_nodes: object = 31, max_depth: object | None = None, min_samples_leaf: int = 20, l2_regularization: float = 0.0, max_bins: int = 255, early_stopping: object = 'auto', validation_fraction: object | None = 0.1, n_iter_no_change: int = 10, tol: float = 1e-07, seed: int = 0, num_threads: int = 0, gradient_bits: object | None = None, eval_metric: object = 'loss', higher_is_better: object | None = None, keep_best: bool = True, verbose: int = 0) -> None
 ```
 
 Histogram gradient boosting (scikit-learn's, with its early stopping): log loss, one tree per class per iteration for more than two classes. gradient_bits=2..8: quantized training (faster histograms, slightly different trees); None: exact.
+
+eval_metric: what is measured on the held-out rows (or fit's eval_set): 'loss' (default), 'logloss', 'accuracy', 'error', 'auc' (two classes), or a function f(y_true, y_pred) -> float (with higher_is_better). Early stopping follows it. keep_best=True (default): the model keeps the iterations up to the best one on those rows. verbose=N prints the training loss and the metric every N iterations.
 
 **Attributes**
 
 | name | type | description |
 |---|---|---|
+| `best_iteration_` |  | The iteration with the best metric (the number of iterations the model keeps with keep_best=True). |
+| `best_score_` |  | The metric at the best iteration. |
 | `classes_` | `object` | The class labels seen during fit, in sorted order. |
+| `eval_metric_` |  | The name of the evaluation metric. |
+| `eval_scores_` |  | The evaluation metric after each iteration (on the held-out rows or eval_set; the training rows without them). |
 | `feature_importances_` | `object` | Importance of each feature (impurity decrease, normalized to sum to 1). |
+| `higher_is_better_` |  | True when a higher value of the metric is better. |
 | `n_features_in_` | `int` | Number of features seen during fit. |
 | `n_iter_` | `int` | Number of iterations run by the solver. |
 | `node_count_` | `int` | Total number of nodes over all trees. |
-| `train_score_` |  | Gradient boosting with early stopping: minus the mean training loss before the first iteration and after each one. |
+| `train_score_` |  | Gradient boosting with early stopping: minus the mean training loss before the first iteration and after each one fitted (also the iterations keep_best cut off). |
 | `tree_count_` | `int` | Number of trees in the fitted model. |
 | `validation_score_` |  | The same on the held-out validation rows (empty without them). |
 
 ### HistGradientBoostingClassifier.fit
 
 ```python
-fit(X: object, y: object) -> object
+fit(X: object, y: object, aux: object | None = None, eval_set: object | None = None) -> object
 ```
 
-Fit; X may contain NaN (missing values: each split learns where they go).
+Fit. X may contain NaN (missing values: each split learns where they go).
+
+aux: {'time': ..., 'event': ..., 'group': ...} for the rows of X, the side information of the 'c_index' metric (the rows held out for evaluation carry theirs). eval_set: (X, y) or (X, y, aux) to evaluate on instead of holding rows out: the metric of every iteration is printed with verbose, and the model keeps the iterations up to the best one.
 
 ### HistGradientBoostingClassifier.predict
 
@@ -605,30 +614,39 @@ Accuracy (classifiers) or R^2 (regressors).
 ## HistGradientBoostingRegressor
 
 ```python
-HistGradientBoostingRegressor(learning_rate: float = 0.1, max_iter: int = 100, max_leaf_nodes: object = 31, max_depth: object | None = None, min_samples_leaf: int = 20, l2_regularization: float = 0.0, max_bins: int = 255, early_stopping: object = 'auto', validation_fraction: object | None = 0.1, n_iter_no_change: int = 10, tol: float = 1e-07, seed: int = 0, num_threads: int = 0, gradient_bits: object | None = None) -> None
+HistGradientBoostingRegressor(learning_rate: float = 0.1, max_iter: int = 100, max_leaf_nodes: object = 31, max_depth: object | None = None, min_samples_leaf: int = 20, l2_regularization: float = 0.0, max_bins: int = 255, early_stopping: object = 'auto', validation_fraction: object | None = 0.1, n_iter_no_change: int = 10, tol: float = 1e-07, seed: int = 0, num_threads: int = 0, gradient_bits: object | None = None, eval_metric: object = 'loss', higher_is_better: object | None = None, keep_best: bool = True, verbose: int = 0) -> None
 ```
 
 Histogram gradient boosting, squared error. gradient_bits=2..8: quantized training (faster histograms, slightly different trees); None: exact.
+
+eval_metric: what is measured on the held-out rows (or fit's eval_set): 'loss' (default), 'rmse', 'mae', 'r2', 'c_index' (Harrell's concordance index of the prediction as a risk, higher is better; fit(..., aux={'time': ..., 'event': ..., 'group': ...}), averaged over the groups), or a function f(y_true, y_pred) -> float (with higher_is_better). Early stopping follows it. keep_best=True (default): the model keeps the iterations up to the best one on those rows. verbose=N prints the training loss and the metric every N iterations.
 
 **Attributes**
 
 | name | type | description |
 |---|---|---|
+| `best_iteration_` |  | The iteration with the best metric (the number of iterations the model keeps with keep_best=True). |
+| `best_score_` |  | The metric at the best iteration. |
+| `eval_metric_` |  | The name of the evaluation metric. |
+| `eval_scores_` |  | The evaluation metric after each iteration (on the held-out rows or eval_set; the training rows without them). |
 | `feature_importances_` | `object` | Importance of each feature (impurity decrease, normalized to sum to 1). |
+| `higher_is_better_` |  | True when a higher value of the metric is better. |
 | `n_features_in_` | `int` | Number of features seen during fit. |
 | `n_iter_` | `int` | Number of iterations run by the solver. |
 | `node_count_` | `int` | Total number of nodes over all trees. |
-| `train_score_` |  | Gradient boosting with early stopping: minus the mean training loss before the first iteration and after each one. |
+| `train_score_` |  | Gradient boosting with early stopping: minus the mean training loss before the first iteration and after each one fitted (also the iterations keep_best cut off). |
 | `tree_count_` | `int` | Number of trees in the fitted model. |
 | `validation_score_` |  | The same on the held-out validation rows (empty without them). |
 
 ### HistGradientBoostingRegressor.fit
 
 ```python
-fit(X: object, y: object) -> object
+fit(X: object, y: object, aux: object | None = None, eval_set: object | None = None) -> object
 ```
 
-Fit; X may contain NaN (missing values: each split learns where they go).
+Fit. X may contain NaN (missing values: each split learns where they go).
+
+aux: {'time': ..., 'event': ..., 'group': ...} for the rows of X, the side information of the 'c_index' metric (the rows held out for evaluation carry theirs). eval_set: (X, y) or (X, y, aux) to evaluate on instead of holding rows out: the metric of every iteration is printed with verbose, and the model keeps the iterations up to the best one.
 
 ### HistGradientBoostingRegressor.predict
 
@@ -1599,7 +1617,7 @@ Random forest: bootstrap rows, a random feature subset per split, trees in paral
 | `n_features_in_` | `int` | Number of features seen during fit. |
 | `n_iter_` | `int` | Number of iterations run by the solver. |
 | `node_count_` | `int` | Total number of nodes over all trees. |
-| `train_score_` |  | Gradient boosting with early stopping: minus the mean training loss before the first iteration and after each one. |
+| `train_score_` |  | Gradient boosting with early stopping: minus the mean training loss before the first iteration and after each one fitted (also the iterations keep_best cut off). |
 | `tree_count_` | `int` | Number of trees in the fitted model. |
 | `validation_score_` |  | The same on the held-out validation rows (empty without them). |
 
@@ -1653,7 +1671,7 @@ Random forest regression (max_features: all by default).
 | `n_features_in_` | `int` | Number of features seen during fit. |
 | `n_iter_` | `int` | Number of iterations run by the solver. |
 | `node_count_` | `int` | Total number of nodes over all trees. |
-| `train_score_` |  | Gradient boosting with early stopping: minus the mean training loss before the first iteration and after each one. |
+| `train_score_` |  | Gradient boosting with early stopping: minus the mean training loss before the first iteration and after each one fitted (also the iterations keep_best cut off). |
 | `tree_count_` | `int` | Number of trees in the fitted model. |
 | `validation_score_` |  | The same on the held-out validation rows (empty without them). |
 

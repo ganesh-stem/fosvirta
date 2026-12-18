@@ -157,6 +157,7 @@ device='gpu': rollouts and weighted means on the NVIDIA GPU (no CUDA toolkit nee
 | name | type | description |
 |---|---|---|
 | `best_costs` |  | The cheapest sample's cost per agent in the last plan(). |
+| `candidate_weights` |  | Per agent: the share (0..1) of the total weight that the offered sequences (the plan itself, candidates) got in the last update. Near 0 although a candidate is good: the weighting drowns it (many samples with a wide temperature); use weighting='ess' or a smaller temperature_quantile. |
 | `control_dim` | `int` |  |
 | `cost` |  | An extra cost f(t, x, u) -> one value per row, added every step (None: no extra cost). |
 | `costs` | `dict` |  |

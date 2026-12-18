@@ -36,6 +36,57 @@ print("ROC AUC ", ml.roc_auc_score(y_test, proba))
 
 Each estimator's options are listed in the [API reference](../api/ml.md).
 
+## Watching a boosting fit, and keeping its best iteration
+
+`HistGradientBoostingClassifier` and `HistGradientBoostingRegressor` can measure a metric of your choice on held-out rows
+after every iteration, print it, and keep the model of the best iteration.
+
+```py
+model = ml.HistGradientBoostingClassifier(
+    max_iter=300, early_stopping=True, validation_fraction=0.2,
+    eval_metric="auc", verbose=20, seed=0,
+).fit(X_train, y_train)
+print(model.best_iteration_, model.best_score_, model.higher_is_better_)
+```
+
+- `verbose=N` prints the training loss and the metric every N iterations (nothing by default), then the best iteration.
+- `eval_metric` is what is measured on the held-out rows, or on the `eval_set` you pass to `fit`. Regressors: `"rmse"`,
+  `"mae"`, `"r2"`, `"c_index"`. Classifiers: `"logloss"`, `"accuracy"`, `"error"`, `"auc"` (two classes). The default
+  `"loss"` is the training loss, as in scikit-learn. Each metric knows which way is better (`higher_is_better_`): accuracy,
+  auc, r2 and c_index go up, the others go down. Early stopping follows the metric you chose.
+- `keep_best=True` (the default) cuts the model back to the iterations up to the best one on those rows, so the
+  patience iterations of early stopping do not stay in the model. `n_iter_`, `best_iteration_` and `eval_scores_` (one
+  value per iteration) say what happened. Use `keep_best=False` for scikit-learn's behaviour, which keeps them.
+- A metric of your own is a function `f(y_true, y_pred) -> float` with `higher_is_better=True` or `False`. A classifier's
+  `y_pred` is the probability of the second class (two classes) or one column per class.
+- Evaluate on rows of your own with `fit(X, y, eval_set=(X_valid, y_valid))`; nothing is held out of `X` then.
+
+**Concordance index (survival).** `eval_metric="c_index"` is Harrell's C-index. A pair of patients counts when the one
+with the earlier time had the event (progressed) and the other was still observed later (or censored at the same time); the
+score is the share of those pairs where the earlier one got the higher prediction, with a tie counting one half. The
+prediction is read as a risk. Give the times and events as `aux`, and optionally a group; the score is then the mean of the
+index within each group (pairs are only formed inside a group):
+
+```py
+n = 4000
+Xs = rng.normal(size=(n, 5))
+hazard = np.exp(Xs[:, 0] - 0.5 * Xs[:, 1])
+t_event = rng.exponential(1 / hazard)
+t_censor = rng.exponential(1.5, size=n)
+time = np.minimum(t_event, t_censor)
+event = (t_event <= t_censor).astype(float)       # 1: the event was seen, 0: censored
+study_type = rng.integers(1, 3, size=n)           # the groups the score is averaged over
+target = Xs[:, 0] - 0.5 * Xs[:, 1] + 0.3 * rng.normal(size=n)   # any target that ranks the risk, e.g. a martingale residual
+
+reg = ml.HistGradientBoostingRegressor(
+    max_iter=300, early_stopping=True, validation_fraction=0.2, eval_metric="c_index", verbose=50,
+)
+reg.fit(Xs, target, aux={"time": time, "event": event, "group": study_type})
+print(reg.best_iteration_, round(reg.best_score_, 3))
+```
+
+With `eval_set=(X_valid, y_valid, {"time": ..., "event": ..., "group": ...})` the validation rows carry their own.
+
 ## Comparing models
 
 ```python

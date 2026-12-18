@@ -123,6 +123,13 @@ plans as the CPU, to rounding in double precision (`gpu_float=False`), and pays 
 m = fv.control.MPPI("unicycle", horizon=100, samples=16384, u_min=lo, u_max=hi, device="gpu")
 ```
 
+More samples need a sharper weighting. With the default `temperature_quantile` (the weights spread over the best 5% of the
+samples) 16,384 samples average thousands of mediocre ones, and a good sequence you offer as a candidate gets almost no
+weight. Use `weighting="ess"` with `ess_target` as a number of samples (`ess_target=20`: about 20 samples carry the weight,
+however many are drawn; below 1 it is a share of them) or a smaller `temperature_quantile` such as 0.0005 as the samples grow. `m.candidate_weights` (one value per agent) is the share
+of the total weight that the plan itself and the candidates got in the last update: near 0 with a good candidate means it
+was drowned.
+
 The built-in models and costs run on the GPU as they are. A Python function cannot run inside a GPU kernel, so a cost or
 model of your own is given as **CUDA code in a string**, which fosvirta compiles into the rollout kernel (no CUDA toolkit
 needed). You write only the body of a small function:
