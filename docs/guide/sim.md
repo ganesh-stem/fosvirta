@@ -2,7 +2,7 @@
 
 `fosvirta.sim` provides the sensing and planning that simulations of robots, vehicles and game agents need, for many
 agents in one call: LiDAR ray casting, local maps, collision tests, route planners, collision avoidance, pickup tours,
-a search map for lost targets and map generators, in 2-D grids and 3-D worlds of boxes. 3-D scans and change detection
+ocean waves, a search map for lost targets and map generators, in 2-D grids and 3-D worlds of boxes. 3-D scans and change detection
 are in [3D scans](scans.md). `fosvirta.control` provides PID controllers, an attitude filter and the planners and
 controllers described in [Planning and control](planning.md).
 
@@ -164,6 +164,311 @@ pos, vel = rng.uniform(-80, 80, (8, 2)), rng.normal(0, 0.5, (8, 2))
 value = rng.uniform(1, 3, 8)
 tour = sim.plan_pickups([0, 0], 2.0, pos, vel, value, tau=100)
 print("order", tour["order"], "value", round(tour["value"], 2), "- tried", tour["tours_tried"], "partial tours")
+```
+
+## Ocean waves
+
+`Sea` is a wind sea built from a fetch-limited JONSWAP spectrum (Hasselmann et al. 1973) with Mitsuyasu's directional
+spreading and the dispersion relation with surface tension (and, if you give a `depth`, finite depth). The wind speed at 10 m
+and the fetch set the height and period of the waves. The spectrum is cut into bands from half the peak frequency down to a
+6 cm wave; each band gets a few directions, a frequency and a phase drawn from the `seed`, so a seed always gives the same sea.
+
+The surface is a plain function of position and time: ask for any points and times in any order, there is no grid and no time
+stepping. `surface` returns the height, the slopes and the vertical velocity of the water; with `choppiness` it also gives
+Gerstner's horizontal shift of the water, which sharpens the crests when you move the points by it. `pose` gives the heave,
+pitch and roll of a hull floating on the sea, and `stokes_drift` the slow forward push of the waves with depth, which
+carries floating things downwind and fades within a metre or two. The same surface comes out on any number of threads.
+
+```python
+sea = sim.Sea(wind_speed=8.0, fetch=800.0, wind_direction=0.0, seed=1)
+print(f"Hs {sea.hs:.2f} m, peak period {sea.peak_period:.2f} s, wavelength {sea.peak_wavelength:.1f} m")
+
+xy = np.random.default_rng(0).uniform(-500, 500, (100_000, 2))
+water = sea.surface(xy, t=3.0)                       # height, slope and vertical velocity at 100,000 points
+print("4 x standard deviation of the height:", round(4 * water["height"].std(), 2), "m")
+
+hull = sea.pose([[0.0, 0.0]], heading=[0.3], t=3.0, length=2.0, beam=1.0)
+print("heave, pitch, roll:", [round(float(hull[k][0]), 3) for k in ("heave", "pitch", "roll")])
+
+depth = np.array([0.0, 0.5, 2.0])
+print("Stokes drift at 0, 0.5 and 2 m:", np.round(sim.stokes_drift(depth, wind_speed=8.0, fetch=800.0), 3), "m/s")
+```
+
+In finite water (`depth=`) the spectrum is JONSWAP times the TMA depth factor (Kitaigorodskii et al. 1975, in the Thompson and
+Vincent form; `tma_factor(..., exact=True)` gives the exact function), so shallow water takes energy out of the long waves: a sea
+with a 5.9 m peak wavelength is hardly changed at 3 m depth (-1.4%) and loses 38% of its height at 0.5 m.
+
+### Many points at once: Fourier synthesis
+
+For a whole map or image of the sea, `OceanTiles` builds the same sea (same spectrum, spreading, dispersion and depth) on periodic
+square tiles by an inverse FFT, after Tessendorf: one `update(t)` gives the height, slopes, vertical velocity and horizontal
+shift at all points of every tile, and its cost does not depend on how many waves the spectrum holds. A tile repeats every
+`length` metres, so three tiles of different sides each hold a band of wavenumbers (the long waves on the biggest, the ripples on the
+smallest) and are added, which hides the repetition. `sample` reads any points by cubic interpolation. For about 150 waves the
+direct sum of `Sea` is competitive; for thousands of modes, or a full grid every frame, use the tiles.
+
+```python
+tiles = sim.OceanTiles(wind_speed=8.0, fetch=800.0, wind_direction=0.0, seed=1)    # tiles of 256, 16 and 4 m
+tiles.update(3.0)                                                                  # all fields of all tiles at t = 3 s
+print("tile sides (m):", tiles.lengths, "- grid", tiles.grid, "x", tiles.grid, "- Hs of the field", round(tiles.expected_hs, 3), "m")
+grid = tiles.fields(0)["height"]                                                   # the longest waves on a 256 x 256 grid
+xy = np.random.default_rng(1).uniform(0, 500, (2000, 2))
+water = tiles.sample(xy, choppiness=0.8)                                           # the sum of the tiles at any points
+print(grid.shape, water["height"].shape, water["displacement"].shape)
+```
+
+`fft2` is the transform itself: a 2D FFT of a square array of power-of-two size, parallel, with the same numbers on any number of threads.
+
+### Currents and drift
+
+A floating item goes with the water it sits in and is pushed by the wind on the part that sticks out. Olascoaga et al. (2020) give
+its velocity as `(1 - alpha) * water + alpha * wind`, where `alpha` follows from the item's buoyancy ratio (density of water / density
+of the item): `wind_share` is 0 for an item just under the surface and grows as more of it is above. The water of the top layer is itself
+dragged by the wind, less and less with depth (`shear_mean` for an item that reaches down to its draft).
+
+`tidal_flow` gives the tide through any water map as potential flow: the same volume crosses every section and the flow speeds up in the
+narrows. `Eddies` adds swirls that make and lose no water, faded by any strength map (for example zero at the shore).
+
+```python
+water = np.ones((40, 120), bool)
+water[:12, 50:70] = False; water[28:, 50:70] = False                    # a strait with narrows
+depth = np.full(water.shape, 8.0)
+tide = sim.tidal_flow(water, depth, cell=10.0, reference_speed=0.8)     # 0.8 m/s through the narrows
+print("speed in the narrows:", round(tide["ux"][20, 60], 2), "- at the ends:", round(tide["ux"][20, 5], 2))
+
+eddies = sim.Eddies(water.astype(float), cell=10.0, seed=1)
+x = np.array([[300.0, 200.0]])
+current = np.stack([tide["ux"][20, 30], tide["uy"][20, 30]]) + 0.1 * eddies.velocity(x, t=0.0)[0]
+
+wind = np.array([6.0, 2.0])                                             # 10 m wind, m/s
+for name, delta, draft in (("bag", 1.05, 0.2), ("bottle", 25.0, 0.01)):
+    a = sim.wind_share(delta)
+    layer = 0.035 * sim.shear_mean(draft)                               # wind-driven water, share of the wind
+    print(name, "wind share", round(float(a), 4), "drifts at", np.round((1 - a) * (current + layer * wind) + a * wind, 3), "m/s")
+```
+
+### Ship wake
+
+`MichellWake` is the steady wake of a thin hull on deep water by Michell's thin-ship theory: the transverse and divergent waves inside the
+Kelvin wedge, from the hull's shape and speed. `x` is metres aft of the hull's centre and `y` metres to port. Give a Wigley hull by length,
+beam and draft (or a table of half-breadths), and offsets for several hulls (a catamaran is two). The waves are linear and valid away from
+the hull, so fade the sum in behind the stern with `fade_start` and `fade_length`; spray, breaking and propeller wash are not modelled.
+
+```python
+wake = sim.MichellWake(speed=1.2, length=2.0, beam=0.25, draft=0.2, offsets=[(0, 0.395), (0, -0.395)],
+                       fade_start=1.0, fade_length=0.6)                     # a catamaran at 1.2 m/s
+x, y = np.meshgrid(np.linspace(0.5, 24, 300), np.linspace(-8, 8, 200))
+w = wake.surface(np.stack([x, y], -1))                                      # height and slopes at every point
+print("Froude number", round(wake.froude, 3), "- transverse wavelength", round(wake.transverse_wavelength, 2), "m")
+print("largest wave", round(float(np.abs(w["height"]).max()) * 100, 1), "cm - wave resistance of both hulls", round(wake.wave_resistance, 2), "N")
+```
+
+### Roll in waves
+
+`simulate_roll` integrates one roll mode, `phi'' + 2 zeta w0 phi' + w0^2 (1 + h(t)) phi = w0^2 m(t)`: `m` is the wave moment (written as the
+angle it would heel the ship to, so the linear response per unit is `roll_rao`) and `h` is how much the waves change the restoring arm (GM).
+The coefficients of your hull are yours; nothing here computes them. Waves that change the restoring force at twice the natural frequency
+make the roll grow (parametric roll) once `h0` is above `4 zeta`; `parametric_growth_rate` gives the growth rate exactly (Floquet), and
+`encounter_frequency` turns a wave's frequency into the one the ship meets at its speed and heading.
+
+```python
+w0 = 2 * np.pi / 12.0                                      # a roll period of 12 s
+for period in (4.5, 6.0, 8.0):                             # encounter periods
+    rate = sim.parametric_growth_rate(w0, 0.03, 0.25, 2 * np.pi / period)
+    print("encounter period", period, "s: roll", "grows" if rate > 0 else "decays", "at", round(rate, 4), "1/s")
+
+t = np.arange(0, 400, 0.1)
+h = 0.25 * np.cos(2 * np.pi / 6.0 * t)                     # GM varies with the waves every 6 s
+roll = sim.simulate_roll(t, h=h, natural_frequency=w0, damping_ratio=0.03, vanishing_angle=0.9, angle0=0.01)
+print("largest roll", round(float(np.degrees(np.abs(roll["angle"]).max())), 1), "degrees")
+```
+
+### A boat in waves (reinforcement learning)
+
+`fv.rl.BoatInWaves` uses the sea above as a batched reinforcement-learning environment: a small twin-thruster boat must reach a goal across a
+wind-driven sea with a current. Each episode draws its wind, its sea, its current and its goal; the boat is a three-degree-of-freedom body
+(surge, sway, yaw) with drag, wind force, and a force along the wave slope under it. Heave, pitch and roll are not simulated, and the boat's
+numbers (mass, drag, thrust) are plain defaults you can change. The action is the two thrusters in [-1, 1].
+
+```python
+env = fv.rl.BoatInWaves(n_envs=8, wind_min=6.0, wind_max=12.0)
+obs = env.reset(np.arange(8))
+for _ in range(200):                                          # steer towards the goal with a one-line rule
+    sin_bearing, cos_bearing = obs[:, 3], obs[:, 4]
+    turn = np.clip(2.5 * sin_bearing, -1, 1)
+    ahead = np.where(cos_bearing > 0.2, 0.9, 0.0)
+    obs, reward, terminated, truncated = env.step(np.stack([ahead - turn, ahead + turn], 1).astype(np.float32))
+print("reached the goal:", int((env.outcomes == 1).sum()), "of 8; wave height", np.round(env.weather[:3, 2], 2), "m")
+```
+
+Train an agent on it like any other batched environment: `agent = fv.rl.Agent("sac", env.observation_size, env.action_space, n_envs=env.n_envs)`
+and `agent.train(env, steps)`.
+
+### Sea state from a ship's motion
+
+A boat's motion tells you the sea it is in. `welch_psd` gives the spectrum of a record (heave, or a roll angle); divide it by the square of the
+vessel's RAO (the response per unit wave amplitude) to get the wave spectrum as the boat meets it, and `sea_state_from_spectrum` reads Hs, the
+peak period, T1 and Tz from it. Hs is the same on any frequency axis, so a moving boat gets it directly; to read the periods, convert from the
+encounter to the wave frequency with `encounter_to_wave_spectrum` (head and beam seas; sample fast enough that the shortest waves you care about
+are not met above half the sampling frequency).
+
+```python
+sea = sim.Sea(wind_speed=8.0, fetch=800.0, seed=4)
+dt, n, speed = 0.05, 1 << 16, 5.0
+t = np.arange(n) * dt
+heave = np.asarray(sea.elevation(np.stack([-speed * t, 0 * t], 1), t))        # a boat steaming into the waves, which travel along +x
+omega, density = sim.welch_psd(heave, dt, segment=4096)
+state = sim.sea_state_from_spectrum(omega, density)
+print("estimated Hs", round(state["hs"], 3), "m, true", round(sea.hs, 3), "m")
+wave_omega = 0.1 + 0.002 * np.arange(4000)
+w, s = sim.encounter_to_wave_spectrum(omega, density, speed, np.pi, wave_omega)
+print("peak period", round(sim.sea_state_from_spectrum(w, s, 0.5, 8.0)["tp"], 2), "s, true", round(sea.peak_period, 2), "s")
+```
+
+### Extreme waves
+
+`wave_statistics` finds every wave between zero up-crossings of a record and its crest and height. `crest_exceedance` gives the chance that a crest
+passes a multiple of Hs: `"rayleigh"` for a linear narrow-band sea, `"tayfun"` with the steepness `mu` (skewness / 3) for second-order waves, and
+`"tayfun_fedele"` with the excess kurtosis added. `Sea.focused` builds the same sea with every component in phase at one place and time, so a crest
+of the height you choose appears there (a deterministic rogue wave, for testing a boat or a controller).
+
+```python
+sea = sim.Sea(wind_speed=10.0, fetch=2000.0, seed=8)
+print("a crest above 1.25 Hs once in", round(1 / float(sim.crest_exceedance(1.25, law="rayleigh"))), "waves (linear sea)")
+print("with skewness 0.26 and kurtosis 0.05:", round(1 / float(sim.crest_exceedance(1.25, mu=0.26 / 3, excess_kurtosis=0.05))), "waves")
+rogue = sea.focused(0.0, 0.0, 60.0, 1.25 * sea.hs)               # a crest of 1.25 Hs at x = y = 0, t = 60 s
+height = float(rogue.elevation(np.array([[0.0, 0.0]]), np.array([60.0]))[0])
+print("crest at the focus:", round(height, 3), "m; Hs", round(sea.hs, 3), "m")
+```
+
+The Tayfun laws describe a nonlinear sea; the `Sea` is a linear sum, so its own records follow neither law (and a broad spectrum has fewer
+large waves than Rayleigh, which is a narrow-band law).
+
+### Ripples and the waves a hull pushes (wave particles)
+
+`sim.WaveParticles` holds the surface as particles that each carry a bump of height and move in a straight line (Yuksel et al. 2007). Emit a ripple,
+a straight front, or the water pushed aside by the faces of a moving hull (`emit_faces`: each face displaces area times the speed of the water
+against it times dt); `step` moves them, splitting each wavefront into more particles as it spreads, and `height` reads the surface anywhere.
+All particles move at one speed, so these waves do not disperse: use the ship wake above or `DispersiveWater` below for a hull's wake, and wave particles for ripples,
+splashes, unsteady waves and reflections off a wall (`box=..., reflect=True`). A boat that keeps emitting needs `w.cull(x, y, radius)` (drop the particles far from
+the boat) or `max_age`, or the count grows without limit; `emit_hull` takes the spread of each particle from the shape of a closed hull.
+
+```python
+w = sim.WaveParticles(radius=1.0, min_amplitude=1e-4)          # wavelength 2 m
+w.emit_ripple(0.0, 0.0, 0.05, 1.77, 48)                        # a ring of 48 particles at x = y = 0, 1.77 m/s
+w.step(20.0)                                                   # 20 s later the ring is 35 m out
+ring = w.height([[35.4, 0.0], [20.0, 0.0], [50.0, 0.0]])
+print("height at the ring", round(float(ring[0]), 4), "m, inside and outside it", np.round(ring[1:], 4))
+th = np.linspace(0, 2 * np.pi, 16, endpoint=False)             # a round hull of radius 3 m, moving 2 m/s along +x
+faces = np.stack([3 * np.cos(th), 3 * np.sin(th), np.cos(th), np.sin(th), np.full(16, 1.2), np.full(16, 0.5)], 1)
+hull = sim.WaveParticles(radius=1.0)
+hull.emit_faces(faces, np.tile([2.0, 0.0], (16, 1)), dt=0.2, speed=1.5)
+hull.step(2.0)
+print("crest ahead", round(float(hull.height([[9.0, 0.0]])[0]), 3), "m, trough astern", round(float(hull.height([[-9.0, 0.0]])[0]), 3), "m")
+```
+
+### Dispersive water waves (the Kelvin wake)
+
+`sim.DispersiveWater` solves linear water waves with the real dispersion relation on an `n` by `n` periodic grid (Jeschke and Wojtan 2023): long
+waves run faster than short ones, at the true speed down to a wavelength of two cells, and the volume stays exactly constant. Drop water in with
+`add_volume`, set an initial surface with `set_height`, or drag a pressure patch (a boat) with `add_pressure` each step; the wake is the Kelvin
+wake, with the same 19.5 degree edge at every speed (wave particles, which do not disperse, cannot do that). `sponge_cells` adds an absorbing
+border, `set_depth` a depth per cell.
+
+```python
+w = sim.DispersiveWater(n=128, dx=1.0, dt=1 / 30, depth=50.0, sponge_cells=16)
+for s in range(120):
+    w.add_pressure(30.0 + 3.0 * s / 30, 64.0, 0.2, 1.0)        # a patch moving at 3 m/s along +x
+    w.step()
+print("height range", round(float(w.height.min()), 3), "to", round(float(w.height.max()), 3), "m; volume", round(w.volume, 9), "m^3")
+k = 2 * np.pi / 10.0
+print("a 10 m wave in 50 m of water travels at", round(float(sim.airy_omega(k, 50.0)) / k, 3), "m/s")
+```
+
+`sea_state`, `jonswap` and `wavenumber` give the spectrum's parameters, the spectrum itself and the wavenumber of a frequency
+without building a sea. 100,000 points on a sea of 156 waves, with slope and velocity, take about 50 ms (30 times numpy).
+
+### Waves on currents and long waves (the combined solver)
+
+`sim.Water` adds a shallow-water flow to the dispersive waves. Long waves, currents and dam breaks run as shallow water; short waves keep their
+true speed and are carried by the flow, so a short wave on a current is shifted by the current and squeezed where the flow converges. The volume
+stays exact. `set_height`, `set_velocity` (or `set_flow`), `add_volume`, `add_pressure` and `set_depth` set it up; `bulk_flow=False` gives
+back the plain dispersive solver. `smooth_height` is the long-wave part of `height`.
+
+```python
+w = sim.Water(n=128, dx=1.0, dt=1 / 30, depth=1.0)
+x = np.arange(128) + 0.5
+w.set_height(np.tile(np.where((x > 32) & (x < 96), 0.2, 0.0), (128, 1)))     # a dam break: 1.2 m against 1.0 m
+v = w.volume
+w.run(120)
+print("height range", round(float(w.height.min()), 3), "to", round(float(w.height.max()), 3), "m; volume kept", abs(w.volume / v - 1) < 1e-10)
+```
+
+### Nonlinear waves and rogue waves (high-order spectral)
+
+`sim.Hos` solves the nonlinear water-wave problem on a periodic tile by the high-order spectral method: waves of different lengths exchange energy, steep
+waves travel faster than the linear theory says, crests sharpen and a group of waves can focus into a much higher wave than the linear sum. `order`
+is how many powers of the steepness are kept: 1 is linear, 3 holds the speed-up of steep waves and the bound second harmonic, 4 and 5 the interactions of
+focusing groups. Start from a surface with `set_progressive` (the waves travel one way) or from a surface and potential with `set_state`; the volume
+stays exact. Give a `depth` for finite depth. No breaking, no wind. The time step must stay below `max_stable_dt`.
+
+```python
+n, L = 64, 100.0
+x = np.arange(n) * L / n
+k = 2 * np.pi * 2 / L                                  # 50 m waves
+for order in (1, 3):
+    h = sim.Hos(n=n, length=L, order=order, dt=0.05)
+    h.set_progressive(np.tile(0.15 / k * np.cos(k * x), (n, 1)), 1.0, 0.0)     # steepness k a = 0.15
+    h.run(400)
+    print("order", order, "crest", round(float(h.height.max()), 2), "m, trough", round(float(h.height.min()), 2), "m, volume", round(h.volume, 9))
+```
+
+### Heave and pitch of a ship (strip theory)
+
+`sim.StripShip` computes how a ship moves in waves from the shape of its hull. Give a hull as stations and half-breadths (`sim.StripHull`, or
+`StripHull.wigley` for the classic test hull); the added mass and damping of each cross-section are computed once, over a range of frequencies,
+and `rao` then gives the heave and pitch per unit wave for any wave frequency, direction and ship speed. `response` sums these over the waves
+of a `Sea`: the heave (m) and pitch (rad, bow up) of a ship on a course at a speed, many times in one call. Heave and pitch only, in deep water;
+the hull must be symmetric about its centre plane and end in points. The roll is in [`sim.simulate_roll`](#roll-in-waves).
+
+```python
+hull = sim.StripHull.wigley(length=3.0, beam=0.3, draft=0.1875)
+ship = sim.StripShip(hull, omega_min=0.4, omega_max=14.0, frequencies=32)
+lam = np.array([8.0, 2.0, 1.0]) * 3.0                          # wavelengths: 8, 2 and 1 times the length
+w = np.sqrt(2 * np.pi * 9.81 / lam)
+r = ship.rao(w, mu=np.pi, speed=0.0)                           # head seas, at rest
+print("heave RAO", np.round(np.abs(r["heave"]), 2), "pitch RAO", np.round(np.abs(r["pitch"]), 2))
+sea = sim.Sea(wind_speed=18.0, fetch=200e3, wind_direction=0.0, seed=4)
+big = sim.StripShip(sim.StripHull.wigley(20.0, 2.0, 1.25), omega_min=0.15, omega_max=4.0, frequencies=32)
+out = big.response(sea, 0.0, 0.0, np.pi, 6.0, np.arange(0, 60.0, 0.5))   # the ship at (0, 0) at t = 0, course pi, 6 m/s
+print("heave range", round(float(out["heave"].min()), 2), "to", round(float(out["heave"].max()), 2), "m")
+```
+
+### A learned surrogate of the wave solver
+
+`sim.Fno2d` is a Fourier neural operator: it learns the map between two fields of a solver from examples, for instance the state of the waves now
+and a second later, and then does that step many times faster than the solver. Fields are periodic (samples, channels, n, n) arrays. Train it on
+states of [`sim.Hos`](#nonlinear-waves-and-rogue-waves-high-order-spectral) (or `sim.Water`), keep some trajectories for testing, and compare with the
+linear step. It learns the family of seas it was trained on and nothing beyond; it conserves nothing by construction.
+
+```python
+n, L = 16, 100.0
+rng = np.random.default_rng(0)
+def sample():
+    eta = np.zeros((n, n)); psi = np.zeros((n, n))
+    for _ in range(4):
+        kx, ky = rng.integers(-3, 4, 2); ph = rng.uniform(0, 6.28)
+        arg = 2 * np.pi * (kx * np.arange(n)[None, :] + ky * np.arange(n)[:, None]) / n + ph
+        eta += 0.05 * rng.normal() * np.cos(arg); psi += 0.3 * rng.normal() * np.sin(arg)
+    h = sim.Hos(n=n, length=L, order=1, dt=0.05)
+    h.set_state(eta, psi); h.run(20)
+    return np.stack([eta, 0.1 * psi]), np.stack([h.height, 0.1 * h.potential])
+data = [sample() for _ in range(80)]
+x = np.array([a for a, b in data]); y = np.array([b for a, b in data])
+op = sim.Fno2d(n=n, in_channels=2, out_channels=2, width=8, modes=4, layers=2, projection=16, seed=0)
+hist = op.fit(x[:64], y[:64], epochs=25, batch_size=8, lr=3e-3, validation_x=x[64:], validation_y=y[64:])
+err = np.linalg.norm(op.predict(x[64:]) - y[64:]) / np.linalg.norm(y[64:])
+print("one second ahead: relative error", round(float(err), 2), "(doing nothing:", round(float(np.linalg.norm(x[64:] - y[64:]) / np.linalg.norm(y[64:])), 2), ")")
 ```
 
 ## Searching for a lost target

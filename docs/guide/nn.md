@@ -97,6 +97,18 @@ take `clipnorm` and `clipvalue`. A name such as `"adam"` uses the defaults.
 | `restore_best_weights` | with early stopping, end with the best weights (default `True`) |
 | `schedule` | a learning-rate schedule |
 | `shuffle` | shuffle the rows every epoch (default `True`) |
+| `verbose` | `1` (the default) prints a line per epoch, `0` nothing, `k > 1` every k-th epoch (and the first and last) |
+
+While it trains, `fit` prints one line per epoch, as Keras does: the epoch, its time, the loss, the validation loss, the accuracy of a classifier
+and the learning rate, and marks an epoch that is the best so far on the validation loss (or on the loss without validation data).
+With `early_stopping` it ends with the epoch it stopped at and the epoch whose weights it kept:
+
+```
+Epoch  1/100 - 0.01s - loss: 7.241 - val_loss: 7.444 - lr: 0.001
+Epoch  2/100 - 0.01s - loss: 5.118 - val_loss: 5.230 - lr: 0.001 (best so far)
+...
+Early stopping after epoch 37: the weights of epoch 31 were kept
+```
 
 `fit` returns the history: a dict of per-epoch lists (`loss`, `val_loss`, `accuracy`, `val_accuracy`, `lr`).
 

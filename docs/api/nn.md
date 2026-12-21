@@ -36,6 +36,7 @@ from fosvirta import nn
 | [`Lion`](#lion) | Lion (sign of an interpolated momentum; decoupled weight decay). |
 | [`MaxPool2D`](#maxpool2d) | Maximum over pool_size x pool_size windows (strides 0 = pool_size). |
 | [`NAdam`](#nadam) | Adam with Nesterov momentum (PyTorch's NAdam). |
+| [`NoisyDense`](#noisydense) | Dense layer with learned weight noise (Fortunato et al., ICLR 2018): a fresh factorised Gaussian draw at every training forward pass (shared by the batch),... |
 | [`RAdam`](#radam) | Rectified Adam (variance rectification in the first steps). |
 | [`RMSprop`](#rmsprop) | RMSprop (momentum, centered). |
 | [`ReduceLROnPlateau`](#reducelronplateau) | lr \* factor after `patience` epochs without a better (validation) loss. |
@@ -178,10 +179,10 @@ For the browser: path 'model.json' writes the weights and fosvirta-web.js next t
 ### Sequential.fit
 
 ```python
-fit(X: object, y: object, epochs: int = 10, batch_size: object | None = 32, accumulate_steps: int = 1, validation_split: float = 0.0, validation_data: object | None = None, shuffle: bool = True, early_stopping: object | None = None, min_delta: float = 0.0, restore_best_weights: bool = True, schedule: object | None = None) -> dict
+fit(X: object, y: object, epochs: int = 10, batch_size: object | None = 32, accumulate_steps: int = 1, validation_split: float = 0.0, validation_data: object | None = None, shuffle: bool = True, early_stopping: object | None = None, min_delta: float = 0.0, restore_best_weights: bool = True, schedule: object | None = None, verbose: int = 1) -> dict
 ```
 
-Train; returns the history (loss, val_loss, accuracy, val_accuracy, lr per epoch). batch_size: 1 = stochastic gradient descent, None = full batch, else mini-batches. accumulate_steps: one optimizer step per that many mini-batches (gradient accumulation). early_stopping: the patience in epochs on the validation loss (the training loss without validation data).
+Train; returns the history (loss, val_loss, accuracy, val_accuracy, lr per epoch). batch_size: 1 = stochastic gradient descent, None = full batch, else mini-batches. accumulate_steps: one optimizer step per that many mini-batches (gradient accumulation). early_stopping: the patience in epochs on the validation loss (the training loss without validation data). verbose: 0 prints nothing, 1 (the default) one line per epoch with the time, loss, val_loss, accuracy, val_accuracy and lr, k > 1 every k-th epoch (and the first and last).
 
 ### Sequential.forward
 
@@ -470,6 +471,14 @@ NAdam(lr: float = 0.002, betas: tuple[float, float] = (0.9, 0.999), eps: float =
 ```
 
 Adam with Nesterov momentum (PyTorch's NAdam).
+
+## NoisyDense
+
+```python
+NoisyDense(units: int, activation: str = 'linear', sigma0: float = 0.5) -> fosvirta.nn.Layer
+```
+
+Dense layer with learned weight noise (Fortunato et al., ICLR 2018): a fresh factorised Gaussian draw at every training forward pass (shared by the batch), the mean network otherwise; the noise scales are learned, so the network sets how much to explore. sigma0: the initial scale (sigma = sigma0 / sqrt(inputs)). For agents see the noisy_nets option.
 
 ## RAdam
 

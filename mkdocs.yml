@@ -77,8 +77,11 @@ nav:
           - Live dashboard: guide/dashboard.md
       - Agents and sensors:
           - Reinforcement learning: guide/rl.md
+          - Offline learning and imitation: guide/offline.md
           - Anomaly detection: guide/anomaly.md
           - Simulation and control: guide/sim.md
+          - Air and flight: guide/air.md
+          - Underwater: guide/underwater.md
           - Planning and control: guide/planning.md
           - 3D scans and change detection: guide/scans.md
       - Production:

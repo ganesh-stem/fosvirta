@@ -88,6 +88,18 @@ print("training accuracy:", fv.ml.accuracy_score(y, model.predict(X)))
 
     LiDAR ray casting for thousands of agents, maps, route planners, collision avoidance, a search map for lost targets.
 
+-   :material-database-arrow-down: **[Offline learning and imitation](guide/offline.md)**
+
+    ---
+
+    Learn from rows you already have: TD3+BC and conservative Q-learning, behaviour cloning and DAgger, Hindsight Experience Replay for sparse goals.
+
+-   :material-airplane: **[Air and flight](guide/air.md)** and :material-submarine: **[Underwater](guide/underwater.md)**
+
+    ---
+
+    The standard atmosphere, wind, turbulence and thermals, sound speed and rays in the sea, and drone and underwater-vehicle environments for reinforcement learning.
+
 -   :material-vector-curve: **[Planning and control](guide/planning.md)**
 
     ---
