@@ -114,6 +114,61 @@ for p in (cem, dial):
     print(p.plan([0.0, 0.0, 0.0]).round(2))
 ```
 
+### When the world is not as modelled
+
+Real vehicles are pushed by wind and current and respond slower than the model says. Five more variants plan for that. All run on the
+CPU with the built-in models and costs, and they combine with the options above.
+
+| Want | How |
+|---|---|
+| Plans that survive a disturbance you cannot predict | `scenarios=12`, `disturbance_sigma`, `disturbance_bias`, `risk="mean"`: every sample is rolled out under 12 random disturbances (noise per step, plus a drift per scenario) and scored by the average |
+| Avoid the bad outcomes, not the average one | `risk="cvar"` with `risk_alpha=0.2` (the mean of the worst 20%), or `risk="worst"` |
+| A base controller does the routine work | `mppi.policy = f`, with `f(x)` giving the controls for the rows of `x`: the samples become corrections, `plan()` returns base plus correction |
+| A real vehicle that lags the plan | `fv.control.TubeMPPI(mppi, tube_radius=0.5)`: plans for a nominal vehicle and adds an LQR feedback on the deviation |
+| Samples that stay together, and room for the spread | `fv.control.CCMPPI(mppi, terminal_std=0.25, chance=0.05)`: the samples are rolled out with feedback, and the margin of every obstacle grows with the spread of the position |
+| Several good routes | `fv.control.SvgGuide(mppi)`: guide plans pushed apart by Stein variational descent, then tried by the MPPI update |
+
+```python
+import numpy as np
+
+def make(**kw):
+    m = fv.control.MPPI("unicycle", horizon=25, dt=0.1, samples=256, sigma=[0.6, 1.0], u_min=[0, -2], u_max=[2, 2],
+                        u_init=[1, 0], weighting="ess", ess_target=8, seed=1, **kw)
+    m.set_costs(goal=1.0, goal_terminal=5.0, collision=60.0, radius=0.3)
+    m.set_goals([[7.0, 0.0]])
+    m.set_obstacles([[3.5, 1.0, 0.0, 0.0, 0.6]])  # x, y, vx, vy, radius
+    return m
+
+def fly(controller, push, steps=110):
+    """The real world pushes the vehicle sideways at `push` m/s; the planner is not told."""
+    x, rng, touched = np.array([0.0, 0.0, 0.0]), np.random.default_rng(5), False
+    for _ in range(steps):
+        u = controller(x)
+        x = x + np.array([u[0] * np.cos(x[2]) * 0.1, u[0] * np.sin(x[2]) * 0.1 + push * 0.1, u[1] * 0.1]) + [0.03 * rng.normal(), 0.03 * rng.normal(), 0]
+        touched |= np.hypot(x[0] - 3.5, x[1] - 1.0) < 0.9
+    return touched
+
+def planner(m):
+    def act(x):
+        u = m.plan(x)
+        m.shift()
+        return u
+    return act
+
+plain = make()
+robust = make(scenarios=12, risk="cvar", risk_alpha=0.2, disturbance_sigma=[0.1, 0.1, 0.0], disturbance_bias=[0.0, 0.35, 0.0])
+print("plain touches the obstacle:", fly(planner(plain), 0.4), "  risk-aware touches it:", fly(planner(robust), 0.4))
+
+tube = fv.control.TubeMPPI(make(), tube_radius=0.5)
+cc = fv.control.CCMPPI(make(), terminal_std=0.25, chance=0.05)
+print(tube.control([0.0, 0.0, 0.0]).round(2), cc.plan([0.0, 0.0, 0.0]).round(2), cc.inflation.shape)
+```
+
+`track_gains(mppi, X, U)` gives the time-varying LQR gains along any trajectory and `Tracking.covariance(...)` the state covariance they
+leave; `normal_quantile(p)` is the normal quantile for chance constraints. CC-MPPI here is a simplified form: the feedback gains are
+LQR gains whose weights are scaled until the position's spread at the end of the horizon reaches `terminal_std` (not the paper's convex
+covariance-steering problem), and the chance constraint inflates each obstacle by that spread times the normal quantile.
+
 ### On a GPU
 
 With an NVIDIA GPU, `device="gpu"` runs the rollouts and weighted means there (no CUDA toolkit needed). It makes the same
@@ -260,3 +315,80 @@ print(res["status"], res["x"].round(3))
 
 Planners for a whole route live in `fosvirta.sim`: `plan_path` with `planner="rrt_star"`, `"fmt_star"` or `"bit_star"`
 (see [Simulation and control](sim.md)).
+
+## Trajectory optimisers: smooth paths from rough ones
+
+Between the path planners and the high-rate controllers sit optimisers that turn a rough route into a smooth, collision-free
+trajectory. They take the trajectory as an array of waypoints `(steps, dims)` with fixed first and last rows.
+
+```python
+discs = np.array([[4.0, 0.2, 1.0], [8.0, -0.6, 1.2], [11.0, 0.5, 0.8]])      # x, y, radius
+start, goal, T = np.array([0.0, 0.0]), np.array([14.0, 0.0]), 40
+straight = start + np.linspace(0, 1, T)[:, None] * (goal - start)               # runs through the discs
+
+tj = fv.control.trajopt(start, goal, T, discs=discs, margin=0.2)                 # shortest path, margin kept exactly
+ch = fv.control.chomp(straight, discs=discs, epsilon=0.8, weight=5.0, eta=4.0, max_iterations=400)  # fast, smooth
+gp = fv.control.gpmp2(start, goal, T, 0.35, discs=discs, epsilon=0.6, interpolate=2, max_iterations=100)
+print("TrajOpt length", round(tj["length"], 2), "clearance", round(tj["min_distance"], 2))
+print("CHOMP smoothness cost", round(ch["smooth_cost"], 2), "GPMP2 clearance", round(gp["min_distance"], 2))
+```
+
+| Method | What it does | Needs | On the three-disc test (14 m straight) |
+|---|---|---|---|
+| `trajopt` | Sequential convex optimisation with an l1 penalty (Schulman et al. 2014): shortest path with a signed-distance margin, may start inside obstacles | a signed distance (or discs) | length 14.9, margin 0.20 exactly, 1.8 s |
+| `scp` | The same solver for your own problem: a quadratic objective, nonlinear constraints `g(x) <= 0`, `h(x) = 0` | constraint function (Jacobian optional) | |
+| `chomp` | Covariant gradient descent (Ratliff et al. 2009): smooth, very fast | an obstacle cost and its gradient (or discs) | length 16.9, clearance 0.59, 4 ms |
+| `stomp` | Noisy smooth copies weighted by their cost (Kalakrishnan et al. 2011): no gradients, any cost | a cost per waypoint | length 16.3, clearance 1.35, 80-140 ms |
+| `CMAES` | Evolution strategy with a learned covariance (Hansen 2016): any cost, few variables | a cost function | length 14.9 with 6 control points, 75 ms; with all 76 waypoints free it did not escape the discs |
+| `gpmp2` | Planning as inference on a Gaussian-process trajectory (Mukadam et al. 2018): the path is a continuous curve, checked between waypoints | a signed distance | clearance 0.59, 6 ms |
+
+`CMAES` is a general minimiser: `es = fv.control.CMAES(x0, sigma=0.5)`, then `es.ask()` / `es.tell(costs)` or `es.minimize(f)` with
+`f` taking a batch `(population, n)`. It is the choice for a handful of parameters (the control points of a spline) and an expensive or
+rough cost; with hundreds of variables use CEM or MPPI.
+
+### Minimum-snap trajectories
+
+A flyable path through waypoints for a quadrotor (Mellinger and Kumar 2011): piecewise polynomials that minimise snap, passing through every waypoint with continuous
+derivatives.
+
+```python
+wp = np.array([[0, 0, 0], [2, 1, 1], [4, -1, 2], [6, 0, 1.0]])
+times = fv.control.allocate_times(wp, v_max=2.0, a_max=1.5)                      # a trapezoid per segment
+traj = fv.control.min_snap(wp, times)                                           # order=4: snap; 3: jerk; 2: acceleration
+slower, factor = fv.control.scale_to_limits(traj, v_max=1.6, a_max=1.5)          # exact time stretch
+faster = fv.control.optimize_times(wp, times, time_weight=5.0)                   # trade smoothness against time
+print(round(traj.max_norm(1), 2), round(slower.max_norm(1), 2), traj.sample(0.1).shape, traj.evaluate(1.0, 2).round(2))
+```
+
+### Learning-based MPC
+
+Plan in a model learned from data. `fv.rl.Dynamics` is an ensemble of networks that predict the next state; give it to MPPI as the
+model. With `physics` (your own step function) the network learns only the residual, which needs far less data and keeps the
+physics where there is none.
+
+```python
+def physics(x, u, dt):                       # what you believe: no drag
+    x = np.asarray(x).copy()
+    x[:, 2:] += np.asarray(u) * dt
+    x[:, :2] += x[:, 2:] * dt
+    return x
+
+def real(x, u, dt=0.1):                      # what really happens: a drag the planner does not know
+    x = np.atleast_2d(x).copy()
+    x[:, 2:] = (1 - 0.4 * dt) * x[:, 2:] + np.atleast_2d(u) * dt
+    x[:, :2] += x[:, 2:] * dt
+    return x
+
+rng = np.random.default_rng(0)
+X, U = rng.uniform(-3, 3, (600, 4)), rng.uniform(-1, 1, (600, 2))
+dyn = fv.rl.Dynamics(4, 0, [-1.0, -1.0], [1.0, 1.0], ensemble=3, lr=3e-3, batch_size=128, seed=1)
+fv.control.add_rows(dyn, X, U, real(X, U), physics=physics, dt=0.1)             # trains on the residual
+for _ in range(8):
+    dyn.fit(10)
+step = fv.control.learned_step(dyn, physics=physics, dt=0.1)
+m = fv.control.MPPI(step, state_dim=4, control_dim=2, pos_dims=2, horizon=20, dt=0.1, samples=128,
+                    sigma=[0.6, 0.6], u_min=[-1, -1], u_max=[1, 1], seed=2)
+m.set_costs(goal=1.0, goal_terminal=5.0)
+m.set_goals([[4.0, 3.0]])
+print(m.plan(np.zeros(4)).round(2))
+```
