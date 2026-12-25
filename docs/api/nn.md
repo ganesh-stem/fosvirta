@@ -184,6 +184,14 @@ fit(X: object, y: object, epochs: int = 10, batch_size: object | None = 32, accu
 
 Train; returns the history (loss, val_loss, accuracy, val_accuracy, lr per epoch). batch_size: 1 = stochastic gradient descent, None = full batch, else mini-batches. accumulate_steps: one optimizer step per that many mini-batches (gradient accumulation). early_stopping: the patience in epochs on the validation loss (the training loss without validation data). verbose: 0 prints nothing, 1 (the default) one line per epoch with the time, loss, val_loss, accuracy, val_accuracy and lr, k > 1 every k-th epoch (and the first and last).
 
+### Sequential.fit_table
+
+```python
+fit_table(table: fosvirta.Table, features: Sequence[str], target: object, epochs: int = 10, batch_size: object | None = 32, chunk_rows: int = 65536, prefetch: bool = True, fill_nulls: object | None = None, validation_data: object | None = None, shuffle: bool = True, early_stopping: object | None = None, min_delta: float = 0.0, restore_best_weights: bool = True, schedule: object | None = None, verbose: int = 1) -> dict
+```
+
+Train on a Table that may be larger than memory (columns spilled to disk with set_memory_limit): the table is read in blocks of about chunk_rows rows, the next block on a second thread while this one trains (prefetch). features: numeric column names (one sample = these columns); target: the class column (cross_entropy, integers) or the target column(s). The record batches are visited in a new random order each epoch and the rows of a block are shuffled. fill_nulls: what a null in a feature column becomes: a number, or 'mean' (the column's mean); the default raises. validation_data: a Table with the same columns. Same history as fit(). No accumulate_steps, CPU only.
+
 ### Sequential.forward
 
 ```python

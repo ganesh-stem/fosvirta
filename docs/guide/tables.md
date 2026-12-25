@@ -1,7 +1,7 @@
-# Tables and CSV
+# Tables, CSV and Parquet
 
-A `Table` holds named, typed columns, stored in record batches. Tables come from `read_csv`, from SQL, and from the
-operations on this page. Operations return a new table and never change the original.
+A `Table` holds named, typed columns, stored in record batches. Tables come from `read_csv`, `read_parquet`, from SQL, and
+from the operations on this page. Operations return a new table and never change the original.
 
 ## Reading CSV files
 
@@ -33,6 +33,46 @@ print(sales.schema)     # [('region', 'string'), ('product', 'string'), ('quanti
 | `validate_utf8` | `True` | reject invalid UTF-8 (raises `CsvError`) |
 | `num_threads` | `0` | threads to use (0 = all) |
 | `chunk_size` | automatic | bytes of the file per record batch |
+
+## Parquet files
+
+`read_parquet` reads a Parquet file, such as one written by pandas, Spark or DuckDB, into a table, and `write_parquet`
+writes one back. Each row group becomes a record batch, and the row groups are decoded in parallel.
+
+```python
+import os, tempfile
+import numpy as np
+import fosvirta as fv
+
+t = fv.from_dict({
+    "id": np.arange(100_000),
+    "score": np.linspace(0, 1, 100_000),
+    "city": ["oslo", "lima", None, "kyiv"] * 25_000,        # None is a null
+})
+path = os.path.join(tempfile.mkdtemp(), "scores.parquet")
+fv.write_parquet(t, path)                                  # Snappy-compressed by default
+
+print(fv.parquet_info(path)["num_rows"])                   # 100000, read from the footer alone
+back = fv.read_parquet(path, columns=["city", "id"])       # only these columns are decoded
+print(back.column_names, back.num_rows)
+print(back.group_by(["city"], [("count", "*")]).sort("city").to_dict())
+```
+
+What comes back:
+
+| In the file | In the table |
+|---|---|
+| booleans, 8- to 64-bit integers, dates, timestamps | `int64` (a date is its day number, a timestamp its integer value; legacy `INT96` timestamps are nanoseconds since 1970) |
+| `float`, `double`, half floats, decimals | `float64` |
+| text and binary | `string` |
+
+Optional columns keep their nulls. The reader handles Snappy, ZSTD, gzip, LZ4 and uncompressed files, data pages v1 and v2,
+and the dictionary, run-length, delta and byte-stream-split encodings. Files with Brotli compression, nested
+columns (lists, structs, maps) and encrypted files raise `fv.ParquetError`; for a file with some nested columns,
+`columns=[...]` reads the flat ones. `write_parquet` options: `compression` (`"snappy"`, `"zstd"` or `"none"`),
+`row_group_rows` (default 1,048,576) and `dictionary_encode`.
+
+`fv.from_dict({name: values})` builds a table from NumPy arrays, lists or pandas columns.
 
 ## Looking at a table
 
@@ -144,6 +184,7 @@ Messages from a queue or a log often hold a whole CSV line or JSON object in one
 | Exception | Raised when |
 |---|---|
 | `fv.CsvError` | a file is missing, a row is malformed, or the text is not valid UTF-8 |
+| `fv.ParquetError` | a Parquet file is damaged, or uses something the reader does not support |
 | `fv.SqlError` | SQL cannot be parsed or refers to an unknown table or column |
 
 Next: [SQL](sql.md).

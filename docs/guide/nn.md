@@ -123,6 +123,58 @@ h = model.fit(X, y, epochs=100, validation_split=0.2, early_stopping=5, schedule
 print(f"stopped after {len(h['loss'])} epochs; learning rate went from {h['lr'][0]:.2e} to {h['lr'][-1]:.2e}")
 ```
 
+## Training on a table larger than memory
+
+`fit` takes the whole training set as one array. For millions of rows and hundreds of columns that array (and the table
+it was made from) may not fit in RAM. `fit_table` trains straight from a `Table`: it reads the rows in blocks, so only a
+block is in memory while the table's columns can sit in spill files (see [Memory limit and spilling](memory.md)).
+
+```python
+import os, tempfile
+import numpy as np
+import fosvirta as fv
+from fosvirta import nn
+
+big_rng = np.random.default_rng(0)
+rows = 100_000
+x = big_rng.normal(size=(rows, 8))
+data = {f"x{i}": x[:, i] for i in range(8)}
+data["y"] = x @ np.arange(1, 9) + big_rng.normal(0, 0.1, rows)
+path = os.path.join(tempfile.mkdtemp(), "train.parquet")
+fv.write_parquet(fv.from_dict(data), path, row_group_rows=20_000)
+
+fv.set_memory_limit("64MB")                       # the table may be bigger than this: the rest goes to disk
+table = fv.read_parquet(path)
+features = [f"x{i}" for i in range(8)]
+
+big_net = nn.Sequential([nn.Dense(32, "relu"), nn.Dense(1)], input_shape=(8,), seed=0)
+big_net.compile(nn.Adam(lr=0.01), "mse")
+history = big_net.fit_table(table, features, "y", epochs=5, batch_size=128, chunk_rows=40_000, verbose=0)
+print(history["loss"][0], history["loss"][-1])
+fv.set_memory_limit(None)
+```
+
+`features` are numeric column names (one sample is these columns), `target` the target column (for `cross_entropy`, a
+column of class numbers). Each epoch visits the table's record batches in a new random order, reads about `chunk_rows`
+rows at a time (the next block on a second thread while this one trains, `prefetch=True`) and shuffles the rows of each
+block, so the shuffling is by blocks: a record batch is never split between blocks. Nulls in a feature column raise an
+error unless `fill_nulls` says what to use: a number, or `"mean"` (the column's mean); a null target always raises.
+`validation_data` takes a second table. The other options are those of `fit`, except `accumulate_steps`,
+`validation_split` (pass `validation_data`) and the GPU. `fit_table` gives the same history on a table in RAM and one on
+disk.
+
+Measured on a 2,962,079 row, 145 column table (3.6 GB as 64-bit columns), a 256-row batch and a 16-thread laptop,
+with a limit of 512 MB:
+
+| Network | `fit` on one float32 array | `fit_table`, table in RAM | `fit_table`, table on disk |
+|---|---|---|---|
+| 145-64-1, seconds per epoch | 2.3 | 2.6 | 2.8 |
+| 145-64-1, peak memory | 5.2 GB (and 9 s to build the array) | 3.6 GB | 1.0 GB |
+| 145-512-512-1, seconds per epoch | 44-78 | 56-78 | 44-96 |
+
+The large network is limited by computing, not reading: its times vary by 2x from run to run on a laptop, with no
+pattern between the three ways of holding the data.
+
 ## Evaluating, saving, exporting
 
 ```python

@@ -53,4 +53,7 @@ on RAM-backed file systems (tmpfs) are skipped, since spilling to them would sav
 - **Sorts, joins and group-bys** also work under the limit: a sort writes sorted runs to disk and merges them; joins and
   group-bys spill partitions they cannot hold.
 
+Neural networks can train on a spilled table without loading it into one array: see
+[Training on a table larger than memory](nn.md#training-on-a-table-larger-than-memory).
+
 Next: [Machine learning](ml.md).

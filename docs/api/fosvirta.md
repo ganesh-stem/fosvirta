@@ -16,19 +16,24 @@ import fosvirta as fv
 | [`create_cluster_ca`](#create_cluster_ca) | Create the cluster's private CA: &lt;dir>/ca.crt and &lt;dir>/ca.key (mode 0600). |
 | [`create_crl`](#create_crl) | Write &lt;ca_dir>/crl.pem: the CA-signed list of revoked certificates (empty if none). |
 | [`create_node_certificate`](#create_node_certificate) | Create &lt;out_dir>/&lt;name>.crt/.key signed by the CA. |
+| [`from_dict`](#from_dict) | A Table from {name: values}: NumPy arrays, lists or pandas columns. |
 | [`memory_limit`](#memory_limit) | The current memory limit in bytes (0 = off). |
 | [`memory_stats`](#memory_stats) | Column memory in RAM and on disk, the limit, and the spill directory. |
+| [`parquet_info`](#parquet_info) | A Parquet file's rows, row groups and columns (name, stored type, compression, nullable, supported), without reading its data. |
 | [`parse_csv_values`](#parse_csv_values) | Parse a column of CSV lines (e.g. the 'value' column of consumed stream records) into a typed Table, with the given header line (column names), using the... |
 | [`parse_json_values`](#parse_json_values) | Parse a column of JSON objects (e.g. consumed stream records) into a typed Table. |
 | [`read_csv`](#read_csv) | Read a CSV file into a columnar Table. |
+| [`read_parquet`](#read_parquet) | Read a Parquet file into a columnar Table (one record batch per row group). |
 | [`revoke_certificate`](#revoke_certificate) | Revoke a certificate issued by the CA and rewrite &lt;ca_dir>/crl.pem. |
 | [`set_memory_limit`](#set_memory_limit) | Column data stays in RAM up to this limit; beyond it, new data goes to spill files on disk and is paged in when used. |
 | [`set_spill_dir`](#set_spill_dir) | Directory for spill files (a private 'fosvirta-spill-&lt;uid>' folder is made inside). |
 | [`simd_level`](#simd_level) | SIMD kernel used by the CSV scanner. |
 | [`sql`](#sql) | Run a SQL SELECT on local tables: fosvirta.sql('SELECT region, SUM(quantity) AS q FROM sales GROUP BY region', {'sales': t}). |
 | [`sql_explain`](#sql_explain) | The plan fosvirta.sql would run, as text. |
+| [`write_parquet`](#write_parquet) | Write a Table as a Parquet file other tools (pandas, Spark, DuckDB) read. |
 | [`CsvError`](#csverror) | Raised when a CSV file cannot be read: a missing file, a malformed row, or invalid UTF-8. |
 | [`NetError`](#neterror) | Raised when a cluster connection fails: a worker cannot be reached, or the TLS handshake or certificate check fails. |
+| [`ParquetError`](#parqueterror) | Raised when a Parquet file is damaged, or uses something the reader does not support: nested columns, ZSTD or Brotli compression, encryption. |
 | [`QueryCancelled`](#querycancelled) | Raised when a running query is cancelled. |
 | [`RemoteError`](#remoteerror) | Raised when a worker reports an error while running a request. |
 | [`SqlError`](#sqlerror) | Raised for SQL that cannot be parsed or planned, such as an unknown table or column. |
@@ -434,6 +439,14 @@ create_node_certificate(ca_dir: str, out_dir: str, name: str, role: str, hosts: 
 
 Create &lt;out_dir>/&lt;name>.crt/.key signed by the CA. role: 'worker' (TLS server) or 'client'. hosts: names/IPs clients use to reach a worker.
 
+## from_dict
+
+```python
+from_dict(columns: dict) -> fosvirta.Table
+```
+
+A Table from {name: values}: NumPy arrays, lists or pandas columns. Integers and booleans become Int64, floats Float64, text String; None is a null (a NaN stays a number).
+
 ## memory_limit
 
 ```python
@@ -449,6 +462,14 @@ memory_stats() -> dict
 ```
 
 Column memory in RAM and on disk, the limit, and the spill directory.
+
+## parquet_info
+
+```python
+parquet_info(path: str) -> dict
+```
+
+A Parquet file's rows, row groups and columns (name, stored type, compression, nullable, supported), without reading its data.
 
 ## parse_csv_values
 
@@ -473,6 +494,14 @@ read_csv(path: str, delimiter: str = ',', has_header: bool = True, num_threads: 
 ```
 
 Read a CSV file into a columnar Table. dictionary_encode stores repeated strings once (less memory, faster string filters and group-bys); high-cardinality columns stay plain automatically. chunk_size: bytes of the file per record batch (default: chosen from the file and the threads). Batches always hold enough rows (about 8192) for their columns to spill to disk when the file is large next to the memory limit.
+
+## read_parquet
+
+```python
+read_parquet(path: str, columns: Sequence[str] | None = None, num_threads: int = 0, dictionary_encode: bool = True, validate_utf8: bool = True) -> fosvirta.Table
+```
+
+Read a Parquet file into a columnar Table (one record batch per row group). columns: the names to read, in order (default all; columns that are not asked for are never decoded). Integers, booleans, dates and timestamps become Int64 (timestamps keep their integer value), floats and decimals Float64, text and binary String. Nested and repeated columns, and Brotli or LZO compression, raise an error.
 
 ## revoke_certificate
 
@@ -522,6 +551,14 @@ sql_explain(query: str, tables: dict) -> str
 
 The plan fosvirta.sql would run, as text.
 
+## write_parquet
+
+```python
+write_parquet(table: fosvirta.Table, path: str, compression: str = 'snappy', row_group_rows: int = 1048576, dictionary_encode: bool = True, num_threads: int = 0) -> None
+```
+
+Write a Table as a Parquet file other tools (pandas, Spark, DuckDB) read. compression: 'snappy', 'zstd' or 'none'. Columns with nulls are written as optional columns.
+
 ## CsvError
 
 Raised when a CSV file cannot be read: a missing file, a malformed row, or invalid UTF-8.
@@ -529,6 +566,10 @@ Raised when a CSV file cannot be read: a missing file, a malformed row, or inval
 ## NetError
 
 Raised when a cluster connection fails: a worker cannot be reached, or the TLS handshake or certificate check fails.
+
+## ParquetError
+
+Raised when a Parquet file is damaged, or uses something the reader does not support: nested columns, ZSTD or Brotli compression, encryption.
 
 ## QueryCancelled
 

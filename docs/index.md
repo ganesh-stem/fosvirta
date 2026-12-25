@@ -40,7 +40,7 @@ print("training accuracy:", fv.ml.accuracy_score(y, model.predict(X)))
 
 <div class="grid cards" markdown>
 
--   :material-table: **[Tables, CSV and SQL](guide/tables.md)**
+-   :material-table: **[Tables, CSV, Parquet and SQL](guide/tables.md)**
 
     ---
 
