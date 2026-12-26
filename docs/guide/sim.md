@@ -490,6 +490,44 @@ where = sm.density(10, 10, 10.0)                               # probability per
 print(where.shape, round(float(where.sum()), 3))
 ```
 
+### Search patterns and planned looks
+
+Something was lost near a known point, and a searcher can look around from one place after the other. Search and rescue has
+fixed patterns for this: `"rings"`, the expanding `"square"`, `"sector"`, the parallel tracks of a `"sweep"`, and a
+`"spiral"`. `search_pattern` gives the places to look from, in order. `try_looks` says what a sequence of looks is worth: when each
+of them is over, and how likely the target has been found by then.
+
+```python
+lost = sim.SearchMap(20000, 2, seed=1)
+lost.init_gaussian([0, 0], 12.0)                               # it was last seen about here, +- 12 m
+lost.set_velocities([0.1, 0.0], 0.15)                          # and drifts away, nobody knows exactly how
+look = dict(start=(0, 0), speed=4.0, look_time=1.0, range=5.0, time_limit=90)
+for name in ("rings", "square", "sector", "sweep", "spiral"):
+    path = sim.search_pattern(name, spacing=8, radius=40, step=8)
+    r = lost.try_looks(path, **look)
+    print(f"{name:7s} {len(r['time']):3d} looks, found within 90 s: {r['found'][-1]:.0%}")
+```
+
+A pattern does not know where the target is likely to be. `plan_looks` does: it picks each next look for the highest chance
+of finding the target per second of travel and looking, given everything seen before and where the particles will be by
+then.
+
+```python
+plan = lost.plan_looks(looks=60, **look)
+print(f"planned {len(plan['time'])} looks, found within 90 s: {plan['found'][-1]:.0%}")
+two = lost.plan_looks(looks=60, **{**look, "start": [(0, 0), (30, 0)]})      # two searchers share the work
+print(f"two searchers: {two['found'][-1]:.0%}; looks of each:", np.bincount(two["searcher"]))
+```
+
+`drift=` is the current or the wind that carries the target *and* the points along: times and courses take it into account.
+With `fov` the searcher looks one way only, and the plan contains headings. Give your own `points` to choose from, or let
+`look_grid` make them. Planning 40 looks among 1,600 places with 20,000 particles takes about 5 to 15 milliseconds, so plan
+again whenever something new was seen. Over many simulated searches the planned looks found a target that drifts unevenly
+after 39 s on average, the best pattern after 48 s; for a target in one of two places it was 23 s against 48 s. With a target
+that stays near the datum a pattern is just as good.
+
+To follow the target once it is found, see [Tracking](tracking.md).
+
 ## Control
 
 `PID(kp, ki, kd, out_min, out_max)` steers a value to a target. `update(setpoint, measurement, dt)` returns the

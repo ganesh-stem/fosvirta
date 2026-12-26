@@ -82,11 +82,29 @@ print("training accuracy:", fv.ml.accuracy_score(y, model.predict(X)))
 
     Learn normal behaviour from sensor streams and raise alarms for faults and drifts.
 
+-   :material-wrench-clock: **[Faults](guide/faults.md)**
+
+    ---
+
+    An alarm with the false alarm rate you choose, the name of the fault and what to do about it; and faults to test with, injected into any simulation.
+
+-   :material-crosshairs-gps: **[Tracking](guide/tracking.md)**
+
+    ---
+
+    Kalman filter banks for one target or 100,000: unknown motion, waves, turns, missing and wrong measurements.
+
+-   :material-camera: **[Camera pictures](guide/image.md)**
+
+    ---
+
+    Water and dirt on the lens for training data, and a sharpness measure that notices a dirty lens in use.
+
 -   :material-radar: **[Simulation and control](guide/sim.md)**
 
     ---
 
-    LiDAR ray casting for thousands of agents, maps, route planners, collision avoidance, a search map for lost targets.
+    LiDAR ray casting for thousands of agents, maps, route planners, collision avoidance, and planned searches for lost targets.
 
 -   :material-database-arrow-down: **[Offline learning and imitation](guide/offline.md)**
 

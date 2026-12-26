@@ -46,6 +46,7 @@ from fosvirta import rl
 | [`Pendulum`](#pendulum) | Swing a pendulum up: 3 observations, Box([-2], [2]) torque. |
 | [`Residual`](#residual) | A residual policy: base(obs) is a hand-written controller (continuous: the action; discrete: the action index) and the agent learns a correction. |
 | [`Shield`](#shield) | A safety shield on a discrete-action environment: barrier(obs) returns (h_now, h_next per action) of a barrier h >= 0 when safe; only actions with h_next >=... |
+| [`WithFaults`](#withfaults) | A copy of a batched environment (VecEnv) whose sensors and actuators break: faults are fosvirta.sim.Fault objects with effects on the ports 'observation'... |
 | [`ars`](#ars) | Augmented Random Search (Mania et al., NeurIPS 2018, V2-t): a linear policy improved without gradients on a batched environment (BatchEnv or a built-in one). |
 | [`cbf_mask`](#cbf_mask) | Control-barrier action mask: h_now (n rows, or a scalar) is a barrier h(x) >= 0 when safe (e.g. clearance - margin), h_next (n x actions) its prediction... |
 | [`cem_rl`](#cem_rl) | CEM-RL (Pourchot and Sigaud, ICLR 2019): a cross-entropy search over the weights of a td3 or ddpg agent's actor, half of every generation improved by the... |
@@ -1154,6 +1155,7 @@ A batched environment: n_envs environments that step together in one call. Train
 |---|---|---|
 | `action_space` | `fosvirta.rl.ActionSpace` | The action space the agent acts in. |
 | `currents` |  | BoatInWaves: the uniform current of each environment (n_envs, 2) in m/s (east, north). |
+| `faults` |  | WithFaults: the fosvirta.sim.FaultInjector that breaks this environment (fault, level, start of every episode); None for other environments. |
 | `goals` |  | GridNavigation: goals (n_envs, 2). |
 | `n_envs` | `int` | Number of environments stepped together. |
 | `observation_size` | `int` | Size (or shape) of one observation. |
@@ -1337,6 +1339,14 @@ Shield(env: object, barrier: object, alpha: float = 0.6, action_space: object | 
 ```
 
 A safety shield on a discrete-action environment: barrier(obs) returns (h_now, h_next per action) of a barrier h >= 0 when safe; only actions with h_next >= (1 - alpha) \* h_now are allowed (see cbf_mask). The agent never takes another, exploring included, and learns with the mask. A built-in env stays a fosvirta.rl.Env; a Python env becomes a WrappedEnv.
+
+## WithFaults
+
+```python
+WithFaults(env: fosvirta.rl.VecEnv, faults: Sequence[fosvirta.sim.Fault], p_fault: float = 0.5, dt: float = 1.0, hold: bool = True, show_level: bool = False, seed: int = 0, threads: int = 0) -> fosvirta.rl.VecEnv
+```
+
+A copy of a batched environment (VecEnv) whose sensors and actuators break: faults are fosvirta.sim.Fault objects with effects on the ports 'observation' (what the agent sees; channels are its columns, sizes in its units) and 'action' (what the environment gets instead of what the agent chose, clipped to the action box; discrete actions: only 'stuck', 'delay' and 'dropout'). Every episode gets one of the faults with probability p_fault, decided by the episode's seed. dt: seconds per step, for the faults' times (1: times count steps). hold: where a reading drops out, the last one stays (False: NaN). show_level: adds the level of every fault to the observation (for a teacher, or an estimator to learn from). Reward and episode ends come from what really happened. env.faults is the FaultInjector inside; env.state also has 'fault' and 'fault_level'.
 
 ## ars
 

@@ -7,6 +7,9 @@ like** from normal data, and raises an alarm when new data does not fit. It work
 2. **A detector** trained on normal windows (PCA or an autoencoder) scores new windows: higher is less normal.
 3. **Alarms**: a threshold for sudden faults, and CUSUM for slow drifts.
 
+This page shows the single parts. For a machine whose faults should get names, with a false alarm rate of your choice,
+[Faults](faults.md) has a detector that does it all in one object.
+
 ```python
 import numpy as np
 import fosvirta as fv
@@ -99,4 +102,4 @@ normal runs, CUSUM raised 2 false alarms against 10 for the plain threshold, and
 
 `det.save(path)` and `an.ReconstructionDetector.load(path)` store a fitted detector with its threshold.
 
-Next: [Simulation and control](sim.md).
+Next: [Faults](faults.md): name them, respond to them, and inject them to test with.

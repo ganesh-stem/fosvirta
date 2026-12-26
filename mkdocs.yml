@@ -78,7 +78,10 @@ nav:
       - Agents and sensors:
           - Reinforcement learning: guide/rl.md
           - Offline learning and imitation: guide/offline.md
+          - Tracking moving targets: guide/tracking.md
           - Anomaly detection: guide/anomaly.md
+          - "Faults: find, name and make them": guide/faults.md
+          - Camera pictures and dirty lenses: guide/image.md
           - Simulation and control: guide/sim.md
           - Air and flight: guide/air.md
           - Underwater: guide/underwater.md
@@ -95,6 +98,8 @@ nav:
       - fosvirta.nn: api/nn.md
       - fosvirta.rl: api/rl.md
       - fosvirta.anomaly: api/anomaly.md
+      - fosvirta.track: api/track.md
+      - fosvirta.image: api/image.md
       - fosvirta.sim: api/sim.md
       - fosvirta.control: api/control.md
       - fosvirta.deploy: api/deploy.md

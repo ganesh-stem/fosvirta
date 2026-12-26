@@ -33,7 +33,7 @@ import fosvirta as fv
 | [`write_parquet`](#write_parquet) | Write a Table as a Parquet file other tools (pandas, Spark, DuckDB) read. |
 | [`CsvError`](#csverror) | Raised when a CSV file cannot be read: a missing file, a malformed row, or invalid UTF-8. |
 | [`NetError`](#neterror) | Raised when a cluster connection fails: a worker cannot be reached, or the TLS handshake or certificate check fails. |
-| [`ParquetError`](#parqueterror) | Raised when a Parquet file is damaged, or uses something the reader does not support: nested columns, ZSTD or Brotli compression, encryption. |
+| [`ParquetError`](#parqueterror) | Raised when a Parquet file is damaged, or uses something the reader does not support: nested columns, Brotli or LZO compression, encryption. |
 | [`QueryCancelled`](#querycancelled) | Raised when a running query is cancelled. |
 | [`RemoteError`](#remoteerror) | Raised when a worker reports an error while running a request. |
 | [`SqlError`](#sqlerror) | Raised for SQL that cannot be parsed or planned, such as an unknown table or column. |
@@ -569,7 +569,7 @@ Raised when a cluster connection fails: a worker cannot be reached, or the TLS h
 
 ## ParquetError
 
-Raised when a Parquet file is damaged, or uses something the reader does not support: nested columns, ZSTD or Brotli compression, encryption.
+Raised when a Parquet file is damaged, or uses something the reader does not support: nested columns, Brotli or LZO compression, encryption.
 
 ## QueryCancelled
 

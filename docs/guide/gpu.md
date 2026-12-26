@@ -58,6 +58,12 @@ One epoch on a laptop RTX 2050 against a 16-thread laptop CPU (i5-1240P):
 
 Prediction gains more: 15–26× for the recurrent networks above.
 
+## Several processes
+
+CUDA does not work in a process that was forked after its parent had used the GPU: there, `fv.gpu.available()` is
+`False` and `fv.gpu.info()` says why. Start such processes with `multiprocessing.get_context("spawn")`, or use the GPU
+only in the child processes. Everything that runs on the CPU works in both.
+
 ## Matrix products
 
 `fv.gpu.matmul(a, b, trans_a=False, trans_b=False)` multiplies float32 matrices on the GPU. From NumPy arrays, the

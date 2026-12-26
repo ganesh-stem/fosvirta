@@ -12,6 +12,9 @@ from fosvirta import sim
 | [`DispersiveWater`](#dispersivewater) | Linear water waves with the true dispersion relation on an n x n periodic heightfield (Jeschke and Wojtan 2023; the exponential integrator of eWave): flow... |
 | [`Dryden`](#dryden) | Dryden gusts (MIL-F-8785C / MIL-HDBK-1797 spectra) as filtered noise along a flight: step() at the vehicle's height and airspeed gives the gust (along the... |
 | [`Eddies`](#eddies) | A divergence-free swirl pattern on top of a strength map: a stream function made of plane waves 40 to 220 m across drifting slowly, multiplied by a strength... |
+| [`Effect`](#effect) | What a fault does to some channels of a port. |
+| [`Fault`](#fault) | A fault: one Effect or several that come together. |
+| [`FaultInjector`](#faultinjector) | Breaks the sensors and actuators of simulated machines on purpose, in many runs at once: to train and test fault detection (fosvirta.anomaly.FaultDetector)... |
 | [`Fno2d`](#fno2d) | Fourier neural operator (Li et al. |
 | [`Grid`](#grid) | An occupancy map: Grid(array of shape (height, width), nonzero = solid) or Grid(width, height). |
 | [`Hos`](#hos) | Nonlinear water waves by the high-order spectral method (West et al. |
@@ -71,6 +74,7 @@ from fosvirta import sim
 | [`path_valid`](#path_valid) | Whether a whole path is collision-free for a robot of `radius`. |
 | [`plan_path`](#plan_path) | A collision-free path for a robot of `radius` from start to goal within the bounds lo / hi. |
 | [`plan_pickups`](#plan_pickups) | The best order to collect moving targets (2D or 3D): each leg intercepts the target at full speed; a tour's value is the sum of value \* exp(-arrival / tau)... |
+| [`points_along`](#points_along) | Points `step` apart along the path through these corners (rows of (x, y)), its first and last one too. |
 | [`random_obstacles`](#random_obstacles) | A walled map with `count` random rectangles (sides min_size..max_size cells). |
 | [`ray_fan`](#ray_fan) | Unit ray directions (horizontal \* vertical, 3) in the agent's frame: `horizontal` over h_fov radians around +x (2 pi: evenly all around), `vertical` rows... |
 | [`raycast`](#raycast) | Range sensors for many poses (rows of x, y, heading in radians); angles relative to the heading, in radians. |
@@ -79,17 +83,20 @@ from fosvirta import sim
 | [`rooms`](#rooms) | Up to max_rooms non-overlapping rooms joined by corridors `corridor` cells wide (all reachable), carved out of solid rock. |
 | [`sea_state`](#sea_state) | JONSWAP parameters of a wind sea: wind_speed (m/s at 10 m) and fetch (m, capped where the sea is fully grown) give alpha, gamma, peak_omega (rad/s), hs... |
 | [`sea_state_from_spectrum`](#sea_state_from_spectrum) | Moments, Hs = 4 sqrt(m0), the peak period, T1 = 2 pi m0 / m1 and Tz = 2 pi sqrt(m0 / m2) of a spectrum (over omega_lo to omega_hi; hi 0: all). |
-| [`shear_left`](#shear_left) | Share of the wind-driven surface drift that is left at a depth (m): 1 at the surface, log-linear between the table's points (default: Driftline's, from... |
+| [`search_pattern`](#search_pattern) | Where to look for something lost near a point (the datum: centre, or the origin), as rows of (x, y) in order. |
+| [`shear_left`](#shear_left) | Share of the wind-driven surface drift that is left at a depth (m): 1 at the surface, log-linear between the table's points (default, from Laxague et al. |
 | [`shear_mean`](#shear_mean) | Mean of shear_left from the surface down to the draft of an item (m): the share of the surface drift its water carries. |
 | [`shortcut_path`](#shortcut_path) | Shortcut a path: join random pairs of its points directly when the edge is free. |
 | [`simulate_roll`](#simulate_roll) | Roll angle and rate over the times t: phi'' + 2 zeta w0 phi' + c2 \|phi'\| phi' + w0^2 (1 + h(t)) g(phi) = w0^2 moment(t), h the relative change of the... |
 | [`stokes_drift`](#stokes_drift) | Stokes drift speed (m/s, along the wind) at depths (m below the surface) under the JONSWAP sea of a wind and fetch: (2/g) int w^3 S(w) exp(-2 k z) dw over... |
+| [`sweep_pattern`](#sweep_pattern) | Parallel tracks, at most `spacing` apart, over a rectangle round the origin: the ends of the tracks, as rows of (x, y). |
 | [`thorp_absorption`](#thorp_absorption) | Absorption of sound in sea water, dB per km, by Thorp's formula (frequency in kHz). |
 | [`tidal_flow`](#tidal_flow) | Tidal current through a water map as potential flow, div(h grad p) = 0 with no flow through land, pushed from the west edge (column 0) to the east edge. |
 | [`tma_factor`](#tma_factor) | The TMA depth factor Phi (Kitaigorodskii et al. |
 | [`trace_rays`](#trace_rays) | Rays from a point source: for each launch angle (radians below the horizontal) a dict of the path (range, depth, angle, time, arc), reflected off the... |
 | [`track_regions`](#track_regions) | Rigid motion of the rock around each centre between two scans: ICP of the patch of points1 within `radius` onto the patch of points2 within radius x... |
 | [`transmission_loss`](#transmission_loss) | Transmission loss (dB re 1 m) on a (range, depth) grid from a fan of rays by the geometric ray tubes (incoherent), plus Thorp absorption at the frequency;... |
+| [`travel_time`](#travel_time) | The time to get from a to a point that is at b now and moves with `drift`, at this speed over ground; inf: never. |
 | [`visible_pairs`](#visible_pairs) | Who sees whom: pairs (i, j), sorted, where agent j is within max_range of agent i, inside i's field of view (fov: the full angle in radians around its... |
 | [`voxel_downsample`](#voxel_downsample) | One centroid per occupied voxel of edge `voxel` (rows of x, y, z), ordered by voxel: core points for m3c2. |
 | [`wave_spectrum_from_response`](#wave_spectrum_from_response) | The wave spectrum, as the vessel meets it, from a response spectrum: density / rao^2 (rao: amplitude per unit wave amplitude at each omega; where it is... |
@@ -256,6 +263,106 @@ velocity(points: object, t: float, weights: object | None = None, threads: int =
 ```
 
 Eddy velocity (east, north) in m/s at rows of (x, y) points and time t; weights has one number per strength layer (default 1).
+
+## Effect
+
+```python
+Effect(kind: str, port: str, size: object = 1.0, channels: Sequence[int] | None = None, one: bool = False, direction: Sequence[float] | None = None) -> None
+```
+
+What a fault does to some channels of a port. kind (s: the size, l: the level, 0 to 1 while the fault grows, d: the direction): 'bias' x + s l d; 'drift' x + d s times the integral of l (s per second, growing as long as it lasts); 'scale' x (1 + s l d); 'loss' x (1 - s l d), a weak actuator; 'noise' x + s l d N(0, 1); 'stuck' the value at the moment it began; 'dropout' NaN with probability s l; 'delay' the value s l seconds ago. size: a number, or (from, to), drawn for every run. channels: of the port (None: all). one: hits one of them, drawn for every run. direction: one number per channel; None: a random direction for bias and drift (one channel: a random sign), else 1.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `kind` |  | What it does: 'bias', 'drift', 'scale', 'loss', 'noise', 'stuck', 'dropout' or 'delay'. |
+| `port` |  | The port it works on. |
+| `size` |  | Its size, or (from, to) when every run draws its own. |
+
+## Fault
+
+```python
+Fault(name: str, effects: object, start: object = 0.0, ramp: object = 0.0, duration: object | None = None, every: float = 0.0, weight: float = 1.0, nuisance: bool = False) -> None
+```
+
+A fault: one Effect or several that come together. Times are seconds, a number or (from, to), drawn for every run: start (from the beginning of the run), ramp (until its full size), duration (None: for good). every: once over, it comes back after this long on average (0: never). weight: how often it is drawn, against the other faults. nuisance: not a fault but part of normal life (spray, a gust): it happens in every run, besides the run's fault, and is not reported as one.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `effects` |  | What it does, one Effect or several. |
+| `name` |  | What the fault is called. |
+| `nuisance` |  | Whether it is part of normal life and never reported as a fault. |
+
+## FaultInjector
+
+```python
+FaultInjector(ports: dict, faults: Sequence[fosvirta.sim.Fault], n: int | None = None, dt: float = 1.0, p_fault: float = 0.5, seed: int = 0, num_threads: int = 0) -> None
+```
+
+Breaks the sensors and actuators of simulated machines on purpose, in many runs at once: to train and test fault detection (fosvirta.anomaly.FaultDetector) and controllers. ports: {name: channels}. faults: a list of Fault. n: runs (None: one, without an axis for the runs). dt: seconds per step. Every run gets one of the faults with probability p_fault, and draws its start, size and direction from its own seeded stream. In the simulation's loop, pass each port's values through apply once per step, then call step(). What a detector finds here says something about faults of the sizes you put in, and no more.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `fault` |  | Each run's fault, as an index into names; -1: none. |
+| `level` |  | How far each run's fault has grown now, 0 to 1. |
+| `levels` |  | (runs, faults): the level of every fault now, nuisances too. |
+| `names` |  | The faults' names. |
+| `size` |  | How big each run's fault is: 0 the small end of its sizes, 1 the big end. |
+| `start` |  | When each run's fault begins (s), NaN: none. |
+| `time` |  | Seconds since each run began. |
+
+### FaultInjector.apply
+
+```python
+apply(port: object, x: object, out: object | None = None) -> object
+```
+
+This step's values of a port, (runs, channels), with the faults in them; float32 stays float32. out: where to write them (x itself: in place). Once per port and step.
+
+### FaultInjector.assign
+
+```python
+assign(faults: object | None) -> None
+```
+
+Which fault each run gets, by name or index (None: no fault), instead of drawing it; one name: the same for all runs. assign(None): draw again. Starts all runs anew.
+
+### FaultInjector.clear
+
+```python
+clear(run: int = 0) -> None
+```
+
+The fault of this run is repaired.
+
+### FaultInjector.reset
+
+```python
+reset(runs: object | None = None, seeds: object | None = None) -> None
+```
+
+New runs, with everything drawn anew: all of them, or those listed (or a mask of them). seeds: one per run; the same seed gives the same fault.
+
+### FaultInjector.run
+
+```python
+run(data: dict) -> tuple
+```
+
+Whole recordings at once: {port: (times, runs, channels)}. Returns the same with the faults in them, and the level of each run's fault (times, runs): above 0 while it is there.
+
+### FaultInjector.step
+
+```python
+step() -> None
+```
+
+dt seconds pass: faults begin, grow and end.
 
 ## Fno2d
 
@@ -629,6 +736,14 @@ density(width: int, height: int, cell: float = 1.0, origin: object | None = None
 
 Probability per cell of a width x height grid, shape (height, width): a map of where to look.
 
+### SearchMap.found_by
+
+```python
+found_by(points: object, times: object, drift: object | None = None, p0: float = 0.9, range: float = 10.0, max_range: object | None = None, fov: float = 7.0, line_of_sight: bool = True) -> object
+```
+
+The probability to have found the target by each of these looks, made at the given times (s from now, in any order, by any number of searchers). drift moves target and points alike.
+
 ### SearchMap.init_box
 
 ```python
@@ -644,6 +759,14 @@ init_gaussian(mean: object, sd: object) -> None
 ```
 
 Particles around mean with spread sd (one value or one per axis).
+
+### SearchMap.look_grid
+
+```python
+look_grid(spacing: float, horizon: float = 0.0, fov: float = 7.0) -> object
+```
+
+Poses to choose looks from, `spacing` apart wherever the target may be in the next `horizon` seconds (at most 4,000 places: wider apart if there would be more); with a limited field of view, in 8 headings each.
 
 ### SearchMap.look_value
 
@@ -685,6 +808,14 @@ observe_miss_pod(pod: object) -> None
 
 A miss with each particle's detection probability given (your own sensor model).
 
+### SearchMap.plan_looks
+
+```python
+plan_looks(points: object | None = None, looks: int = 20, start: object | None = None, speed: float | None = None, look_time: float = 1.0, drift: object | None = None, time_limit: float | None = None, p0: float = 0.9, range: float = 10.0, max_range: object | None = None, fov: float = 7.0, line_of_sight: bool = True) -> dict
+```
+
+Where to look next, and next after that: `looks` looks chosen from points (rows of position, or position and heading; None: look_grid, `range` apart), each time the one that finds the target with the highest probability per second of travel and looking, given what the looks before it would have found. The particles move on with their own velocities meanwhile. start: where the searcher is, or one row per searcher (they share the work); None: already at the first look. speed: over ground (None: travel takes no time). look_time: s a look takes. drift: of the water or air, which carries the target and the look points along. time_limit: s, no look that ends later. Returns a dict in the order of time: index (into points), points (where it looks from, drifted along), heading, time (s, when the look is over), found (the probability to have found it by then), searcher.
+
 ### SearchMap.resample
 
 ```python
@@ -716,6 +847,14 @@ set_velocities(mean: object, sd: object | None = None) -> None
 ```
 
 The target's own drift: around mean with spread sd per axis, or one velocity per particle (n x dims).
+
+### SearchMap.try_looks
+
+```python
+try_looks(points: object, start: object | None = None, speed: float | None = None, look_time: float = 1.0, drift: object | None = None, time_limit: float | None = None, p0: float = 0.9, range: float = 10.0, max_range: object | None = None, fov: float = 7.0, line_of_sight: bool = True) -> dict
+```
+
+What looking from these points in this order is worth (a search_pattern, say): a dict like plan_looks'. The map itself is not changed.
 
 ## SoundSpeedProfile
 
@@ -1452,6 +1591,14 @@ plan_pickups(start: object, speed: float, positions: object, velocities: object 
 
 The best order to collect moving targets (2D or 3D): each leg intercepts the target at full speed; a tour's value is the sum of value \* exp(-arrival / tau) (tau 0: no discount) over pickups made before their deadline (+urgent_bonus within urgent_within of it), ending by time_limit with at most capacity pickups and service_time at each. Exact branch-and-bound over the max_items earliest intercepts (up to 16), each first pickup in parallel. Returns a dict: order (target indices), times (arrivals), points (meeting points), value, tours_tried.
 
+## points_along
+
+```python
+points_along(path: object, step: float) -> object
+```
+
+Points `step` apart along the path through these corners (rows of (x, y)), its first and last one too.
+
 ## random_obstacles
 
 ```python
@@ -1516,13 +1663,21 @@ sea_state_from_spectrum(omega: object, density: object, omega_lo: float = 0.0, o
 
 Moments, Hs = 4 sqrt(m0), the peak period, T1 = 2 pi m0 / m1 and Tz = 2 pi sqrt(m0 / m2) of a spectrum (over omega_lo to omega_hi; hi 0: all).
 
+## search_pattern
+
+```python
+search_pattern(name: str, spacing: float, radius: float, heading: float = 0.0, step: float | None = None, centre: object | None = None) -> object
+```
+
+Where to look for something lost near a point (the datum: centre, or the origin), as rows of (x, y) in order. name: 'rings' (the datum, then rings of looks `spacing` apart), 'square' (the expanding square: legs of 1, 1, 2, 2, 3, 3 ... spacings), 'sector' (three crossings of the circle through the datum, then three more between them), 'sweep' (parallel tracks over a square of 2 radius) or 'spiral'. heading: of the first leg, radians. step: looks this far apart along the path instead. With a probability map, SearchMap.plan_looks finds the target sooner than any of these; SearchMap.try_looks compares them.
+
 ## shear_left
 
 ```python
 shear_left(depth: object, shear_depth: object | None = None, shear_left: object | None = None) -> object
 ```
 
-Share of the wind-driven surface drift that is left at a depth (m): 1 at the surface, log-linear between the table's points (default: Driftline's, from Laxague et al. 2018: 2/3 at 5 cm, 1/3 at 1 m, 1/6 at 2 m).
+Share of the wind-driven surface drift that is left at a depth (m): 1 at the surface, log-linear between the table's points (default, from Laxague et al. 2018: 2/3 at 5 cm, 1/3 at 1 m, 1/6 at 2 m).
 
 ## shear_mean
 
@@ -1556,6 +1711,14 @@ stokes_drift(depth: object, wind_speed: float, fetch: float, omega_lo: float = 0
 
 Stokes drift speed (m/s, along the wind) at depths (m below the surface) under the JONSWAP sea of a wind and fetch: (2/g) int w^3 S(w) exp(-2 k z) dw over omega_lo..omega_hi (0: half the peak, and a 6 cm wave).
 
+## sweep_pattern
+
+```python
+sweep_pattern(spacing: float, length: float, width: float, heading: float = 0.0) -> object
+```
+
+Parallel tracks, at most `spacing` apart, over a rectangle round the origin: the ends of the tracks, as rows of (x, y). length: along the tracks.
+
 ## thorp_absorption
 
 ```python
@@ -1578,7 +1741,7 @@ Tidal current through a water map as potential flow, div(h grad p) = 0 with no f
 tma_factor(omega: object, depth: float, gravity: float = 9.81, exact: bool = False) -> object
 ```
 
-The TMA depth factor Phi (Kitaigorodskii et al. 1975): the approximation omega_h^2/2 below omega_h = 1, 1 - (2 - omega_h)^2/2 up to 2 and 1 beyond (Thompson and Vincent 1983; within about 4% of the exact one), with omega_h = omega sqrt(depth/g); exact=True gives the exact [k^-3 dk/dw](depth) / [k^-3 dk/dw](deep). Shallow water removes energy from the long waves.
+The TMA depth factor Phi (Kitaigorodskii et al. 1975): the approximation omega_h^2/2 below omega_h = 1, 1 - (2 - omega_h)^2/2 up to 2 and 1 beyond (Thompson and Vincent 1983; within about 4% of the exact one), with omega_h = omega sqrt(depth/g); exact=True gives the exact [k^-3 dk/dw]\(depth) / [k^-3 dk/dw]\(deep). Shallow water removes energy from the long waves.
 
 ## trace_rays
 
@@ -1603,6 +1766,14 @@ transmission_loss(profile: fosvirta.sim.SoundSpeedProfile, angles: object, range
 ```
 
 Transmission loss (dB re 1 m) on a (range, depth) grid from a fan of rays by the geometric ray tubes (incoherent), plus Thorp absorption at the frequency; inf where no ray arrives. angles must increase and be dense enough that neighbouring rays are close at the longest range.
+
+## travel_time
+
+```python
+travel_time(a: object, b: object, speed: float, drift: object | None = None) -> float
+```
+
+The time to get from a to a point that is at b now and moves with `drift`, at this speed over ground; inf: never.
 
 ## visible_pairs
 

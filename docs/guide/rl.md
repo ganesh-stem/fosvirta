@@ -104,6 +104,10 @@ for step in range(100_000):
 
 Training on built-in environments runs entirely outside Python, which is much faster.
 
+**Broken sensors and motors:** `rl.WithFaults(env, faults)` wraps any of the environments that take `n_envs`, and your own
+`BatchEnv`: rotors lose thrust, gyros freeze, readings come late, so that an agent meets faults in training and not for the
+first time in use. See [Faults](faults.md#training-agents-with-faults).
+
 ## Memory and images
 
 - **Partially observed worlds:** `rl.FrameStack(env, k)` shows the agent the last k observations as a `(k, n)`

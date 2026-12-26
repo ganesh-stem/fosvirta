@@ -52,6 +52,8 @@ on RAM-backed file systems (tmpfs) are skipped, since spilling to them would sav
   after a crash.
 - **Sorts, joins and group-bys** also work under the limit: a sort writes sorted runs to disk and merges them; joins and
   group-bys spill partitions they cannot hold.
+- **Forked processes** (`multiprocessing`) read what was on disk before the fork together, and each writes to files of its
+  own from then on. Every process has the limit for itself.
 
 Neural networks can train on a spilled table without loading it into one array: see
 [Training on a table larger than memory](nn.md#training-on-a-table-larger-than-memory).

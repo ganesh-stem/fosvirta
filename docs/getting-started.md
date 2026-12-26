@@ -69,9 +69,12 @@ print("test accuracy:", fv.ml.accuracy_score(y[4000:], model.predict(X[4000:])))
 
 ## Things worth knowing
 
-- **Threads.** Work runs on all cores by default. Most functions take `num_threads` (or `threads`); `0` means all.
+- **Threads.** Work runs on all cores by default. Most functions take `num_threads` (or `threads`); `0` means all, or
+  fewer where a call is so short that starting them all would take longer than the work.
 - **Reproducibility.** Functions with randomness take a `seed` (`random_state` for t-SNE and UMAP). The same seed gives
   the same result on any number of threads.
+- **Processes.** It works in the processes of `multiprocessing` and of a data loader, forked ones included (only a GPU
+  that the parent has already used needs [the "spawn" method](guide/gpu.md#several-processes)).
 - **NumPy in and out.** Inputs are NumPy arrays (or lists); results are NumPy arrays. float32 arrays are used in place
   where a function supports them, without a copy.
 - **Saving.** Models have `save(path)`; `fv.ml.load(path)` (or `fv.nn.load`, `fv.rl.load`) restores them.
