@@ -125,23 +125,24 @@ update_many(ids: object, values: object) -> object
 ## FaultDetector
 
 ```python
-FaultDetector(signals: Sequence[str], window: int = 15, hold: int = 4, lasting: int = 5, clip: float = 12.0, patterns: object = 'pca', stride: int = 0, num_threads: int = 0) -> None
+FaultDetector(signals: Sequence[str], window: int = 15, hold: int = 4, lasting: int = 5, clip: float = 12.0, patterns: object | None = 'pca', stride: int = 0, num_threads: int = 0) -> None
 ```
 
-Watches the readings of machines (best: residuals, ResidualMonitor), raises an alarm when they stop looking normal and names the fault. fit(normal), calibrate(other normal, rate, per_hour), optionally learn_names(runs, faults, starts), then run(series) or watch().step(reading). The score looks back over `window` readings; it is the largest of: each signal's mean (level), its mean over `lasting` windows (small shifts that stay), its change from reading to reading (rough: too much, still: too little), and the reconstruction error of the whole window (patterns), each divided by its line. An alarm: `hold` readings in a row above 1. patterns: 'pca', None (only the limits of the signals) or a ReconstructionDetector whose options are used.
+Watches the readings of machines (best: residuals, ResidualMonitor), raises an alarm when they stop looking normal and names the fault. fit(normal), calibrate(other normal, rate, per_hour), optionally learn_names(runs, faults, starts), then run(series) or watch().step(reading). The score looks back over `window` readings; it is the largest of: each signal's mean (level), its mean over `lasting` windows (small shifts that stay), its change from reading to reading (rough: too much, still: too little), and the reconstruction error of the whole window (patterns), each divided by its line. An alarm: `hold` readings in a row above 1. patterns: 'pca', None (only the limits of the signals) or a ReconstructionDetector whose options are used. NaN is a reading that is missing: it raises no alarm. 0 is a reading: a signal that stays at 0 looks like a frozen sensor. To leave out a signal, or one check of it: switch_off().
 
 **Attributes**
 
 | name | type | description |
 |---|---|---|
 | `hold` |  | Readings in a row with a score above 1 that make an alarm. |
-| `limits` |  | dict of arrays, per signal in standard deviations: level (how far the mean over a window may lie from normal), lasting (the same over the longer window), rough and still (the mean change from reading to reading, at most and at least). |
+| `limits` |  | dict of arrays, per signal in standard deviations: level (how far the mean over a window may lie from normal), lasting (the same over the longer window), rough and still (the mean change from reading to reading, at most and at least). It is a copy: change it, then assign it. A kind that is not in the dict keeps its limits. To switch a check off, switch_off() is easier than a limit that is never reached (inf; still: 0). |
 | `mean` |  | The normal mean of each signal. |
 | `names` |  | The faults it has learned to name. |
 | `pattern_line` |  | The limit of the score that says whether the signals move together as usual. |
 | `sd` |  | The normal standard deviation of each signal. |
 | `signals` |  | Names of the signals. |
 | `signs` |  | The signals that each learned fault shows in. |
+| `switched_off` |  | dict of the signals of which something is switched off: the names of those checks. |
 | `window` |  | Readings that the score looks back over. |
 
 ### FaultDetector.calibrate
@@ -158,7 +159,7 @@ Set the lines from OTHER normal readings, `rate` a second, so that false alarms 
 fit(normal: object) -> fosvirta.anomaly.FaultDetector
 ```
 
-Learn from normal readings: (readings, signals), (readings, machines, signals), or a list of such arrays of any length. NaN: that signal says nothing at that time.
+Learn from normal readings: (readings, signals), (readings, machines, signals), or a list of such arrays of any length. NaN: a reading that is missing.
 
 ### FaultDetector.learn_names
 
@@ -180,13 +181,29 @@ load(path: str) -> fosvirta.anomaly.FaultDetector
 run(series: object) -> dict
 ```
 
-Every reading of a series (readings, signals) or (readings, machines, signals): dict of score (above 1: over the line; NaN until a window is full), alarm, and per machine first (the reading of its first alarm, -1: none), name ('unknown': none of the learned faults), signal (furthest from normal), how (high, low, rough, still) and probability.
+Every reading of a series (readings, signals) or (readings, machines, signals): dict of score (above 1: over the line; NaN until a window is full), alarm, and per machine first (the reading of its first alarm, -1: none), name ('unknown': none of the learned faults), check (the one that raised it: level, lasting, rough, still or patterns), signal (furthest from normal; for patterns the one that does not go with the others), how (what is wrong with it: high, low, rough, still, or only apart from the others) and probability.
 
 ### FaultDetector.save
 
 ```python
 save(path: str) -> None
 ```
+
+### FaultDetector.switch_off
+
+```python
+switch_off(signals: object, checks: object | None = None) -> fosvirta.anomaly.FaultDetector
+```
+
+These checks of these signals (a name or a list of them) raise no alarm any more: 'level' (the mean of a window), 'lasting' (the mean of several), 'rough' (changes too much), 'still' (changes too little: frozen), 'patterns' (moves with the other signals as usual). checks=None: all of them, as if the signal were not there. Before calibrate(), the checks that are left share the whole rate of false alarms; after it, there are fewer than asked for. Watches made before keep what they had.
+
+### FaultDetector.switch_on
+
+```python
+switch_on(signals: object, checks: object | None = None) -> fosvirta.anomaly.FaultDetector
+```
+
+The opposite of switch_off, with the limits that they had. calibrate() again to have the rate of false alarms right.
 
 ### FaultDetector.watch
 
@@ -205,11 +222,12 @@ Live: FaultDetector.watch(n) gives one. step(reading) after each reading; the sa
 | name | type | description |
 |---|---|---|
 | `alarm` |  | Whether an alarm is on. |
-| `how` |  | In what: high, low, rough or still. |
+| `check` |  | Which check raised it, by the name that FaultDetector.switch_off takes: level, lasting, rough, still or patterns. |
+| `how` |  | What is wrong with it: high, low, rough or still; apart: nothing by itself, it only does not go with the others. |
 | `name` |  | Of the last alarm that began (None: there was none). |
 | `probability` |  | Of the likeliest known fault. |
 | `score` |  | Above 1: over the line. NaN until a window is full. |
-| `signal` |  | The signal furthest from normal when it began. |
+| `signal` |  | The signal furthest from normal when it began (an alarm of the patterns: the one that does not go with the others). |
 | `started` |  | Whether one began with the last reading. |
 
 ### FaultWatch.forget
@@ -231,10 +249,10 @@ One machine (None: all) starts again: no score until its window is full.
 ### FaultWatch.step
 
 ```python
-step(reading: object) -> object
+step(reading: object, ignored: object | None = None) -> object
 ```
 
-One reading of every machine (NaN: that signal says nothing). Returns where an alarm began with it.
+One reading of every machine. NaN: it is missing. (0 is a reading: a signal that stays at 0 looks like a frozen sensor.) ignored: signals that do not count, whatever their reading is and whatever they said before: their names, or a mask (signals,) or (machines, signals). Returns where an alarm began with it.
 
 ## ReconstructionDetector
 
@@ -384,7 +402,7 @@ What to do about one fault (ResponsePlan): action; how many seconds it takes; qu
 ResponsePlan(responses: dict, detector: fosvirta.anomaly.FaultDetector, n: int | None = None) -> None
 ```
 
-What to do when an alarm goes off, for n machines (None: one). responses: {fault: action, Response or dict of its arguments}; 'unknown' answers alarms that have no name, '\*' every one without a response of its own. detector: the FaultDetector whose names and signals are meant. While an action runs, and for its quiet time afterwards, the machine's alarms are not answered. Then the watch forgets what it saw until then: if the fault is still there, a new alarm begins and is answered. `ignored`: signals that no longer count; set those readings to NaN before the next FaultWatch.step.
+What to do when an alarm goes off, for n machines (None: one). responses: {fault: action, Response or dict of its arguments}; 'unknown' answers alarms that have no name, '\*' every one without a response of its own. detector: the FaultDetector whose names and signals are meant. While an action runs, and for its quiet time afterwards, the machine's alarms are not answered. Then the watch forgets what it saw until then: if the fault is still there, a new alarm begins and is answered. Signals that no longer count (`ignored`) are left out by the watch from then on: give it the readings as they are.
 
 **Attributes**
 
@@ -393,7 +411,7 @@ What to do when an alarm goes off, for n machines (None: one). responses: {fault
 | `action` |  | Under way (None: nothing). |
 | `began` |  | Begun with the last reading (None: nothing). |
 | `done` |  | Whose time ended with this reading. |
-| `ignored` |  | Signals whose next reading must not count. |
+| `ignored` |  | Signals whose next reading does not count (step() has told the watch). |
 | `stopped` |  | Whether its alarms are no longer answered (Response.stop). |
 
 ### ResponsePlan.reset
@@ -408,7 +426,7 @@ reset(machine: int | None = None) -> None
 step(dt: float, watch: fosvirta.anomaly.FaultWatch) -> object
 ```
 
-After every FaultWatch.step, dt seconds after the last: the action that begins now, per machine (None: none).
+After every FaultWatch.step, dt seconds after the last: the action that begins now, per machine (None: none). Tells the watch which signals no longer count.
 
 ## WindowFeatures
 

@@ -95,8 +95,10 @@ normal, more = (residuals(*heaters(120, 150, seed)[:2]) for seed in (1, 2))
 print("shape", normal.shape, "; spread of each signal:", normal.std((0, 1)).round(2))
 ```
 
-For the thermometer the model gives a rate of warming, not a temperature: `"drift"` compares the two. Missing readings are
-`NaN`. For angles set `wrap=360` (or `2 * np.pi`). A model is not a must: `FaultDetector` takes any signals, raw readings too.
+For the thermometer the model gives a rate of warming, not a temperature: `"drift"` compares the two. For angles set
+`wrap=360` (or `2 * np.pi`). Missing readings are `NaN`. Until the next one the last difference stands, so a gauge that stops
+answering soon looks frozen, and that is an alarm; to leave a signal out, see [below](#leaving-something-out). A model is not a
+must: `FaultDetector` takes any signals, raw readings too.
 
 ## An alarm
 
@@ -111,10 +113,16 @@ alarms = (result["alarm"][1:] & ~result["alarm"][:-1]).sum()
 print(f"{alarms} false alarms in {result['alarm'].size / RATE / 3600:.0f} hours")
 ```
 
-The detector looks back over a `window` of 15 readings and asks of each signal: is its mean off (`high`, `low`)? Does it
-jump about more than usual (`rough`), or less (`still`: a frozen gauge)? Has its mean been a little off for five windows? And
-do the signals still move together as they used to? The score is the largest of these, each divided by its limit. Above 1 for
-`hold` readings in a row is an alarm.
+The detector looks back over a `window` of 15 readings and makes five checks. The score is the largest of them, each divided
+by its limit. Above 1 for `hold` readings in a row is an alarm.
+
+| Check | Asks |
+|---|---|
+| `level` | is the mean of a signal too high or too low? |
+| `lasting` | has it been a little off for five windows? |
+| `rough` | does a signal jump about more than usual? |
+| `still` | does it move less than usual? A frozen gauge |
+| `patterns` | do the signals still move together as they used to? |
 
 `calibrate` finds the limits for the rate you ask for, also a rate lower than your data could show by counting: 0.01 an hour
 from 30 hours of data. It then fits the shape of the highest peaks and reads the limit off that curve. That is an estimate:
@@ -141,8 +149,9 @@ for fault in ("pump", "coil", "level gauge", "thermometer"):
 ```
 
 A fault that was never shown is called `"unknown"`, not squeezed into the nearest known name. The rule behind it: the signal
-furthest from normal must be one that the likeliest fault shows in (`detector.signs`). `signal`, `how` and `probability` tell
-you more about each alarm.
+furthest from normal must be one that the likeliest fault shows in (`detector.signs`). More about each alarm: `check` is the
+one that raised it, `signal` the signal it is about, `how` what is wrong with it (`high`, `low`, `rough`, `still`, or `apart`:
+it no longer goes with the others) and `probability` that of the likeliest known fault.
 
 ## Live
 
@@ -158,6 +167,35 @@ for t, reading in enumerate(series[:, k]):
         break
 ```
 
+## Leaving something out
+
+**0 is a reading like any other.** A signal that you set to 0 to silence it looks like a frozen gauge, and raises the very
+alarm that you wanted to avoid. Do this instead:
+
+| To leave out | Write |
+|---|---|
+| a reading that is missing | `NaN` in its place, in what the detector is given |
+| a signal, for now | `watch.step(reading, ignored=["level"])`, or a mask of `True` and `False` |
+| a signal, for good | `detector.switch_off("level")` |
+| one check of a signal | `detector.switch_off("level", "rough")` |
+
+```python
+k = truth.index("level gauge")                                          # this one freezes
+for ignored in (None, ["level"]):
+    watch = detector.watch()
+    began = sum(watch.step(reading, ignored=ignored) for reading in series[:, k])
+    print(f"ignored: {ignored}; alarms: {began}", f"({watch.signal}, by the check '{watch.check}')" if began else "")
+```
+
+What is left out raises no alarm and is never blamed. For the question whether the signals move together it counts as whatever
+fits the others best, so a fault in the others is still found as long as they show it. But the more is left out, the less the
+detector sees.
+
+Too many false alarms of one kind? `detector.switch_off(watch.signal, watch.check)` ends just that kind. Often there is a
+better cure: a signal that is `rough` all the time shakes more in real life than in the data you gave to `fit`, so give it
+data from real life. Switch off before `calibrate`, and the other checks share the false alarm rate you ask for.
+`switch_on` brings a check back with the limits that it had, `detector.switched_off` lists what is off, and `save` keeps it.
+
 ## Doing something about it
 
 ```python
@@ -168,7 +206,7 @@ plan = an.ResponsePlan({
 
 k, watch = truth.index("pump"), detector.watch()
 for t, reading in enumerate(series[:, k]):
-    watch.step(np.where(plan.ignored, np.nan, reading))
+    watch.step(reading)
     action = plan.step(1 / RATE, watch)
     if action:
         print(f"{t / RATE - broken.start[k]:5.1f} s after it began: {action}")
@@ -177,7 +215,8 @@ for t, reading in enumerate(series[:, k]):
 While an action runs, and for its `quiet` time afterwards, alarms are not answered. Then the watch starts afresh: is the
 fault still there (here it is, because nothing really gets repaired), a new alarm begins and the next try follows. After
 `tries` comes `then`; `stop=True` makes it the last action, until `plan.reset()`. `"unknown"` answers alarms without a name,
-`"*"` every fault without a response of its own.
+`"*"` every fault without a response of its own. A signal in `ignore` is left out from then on: the plan tells the watch, and
+you keep passing the readings as they are.
 
 ## Training agents with faults
 
@@ -215,7 +254,7 @@ print("three in a row above", round(line, 2), "happen once in ten hours; highest
 | `patterns` | `"pca"` | whether signals move together as usual; `None`: only the limits of each signal, two to four times as fast |
 | `per_hour` | 0.1 | false alarms per hour and machine |
 
-Your own limits: `detector.limits = {...}` with arrays `level`, `rough`, `still` and `lasting`, in standard deviations.
-`detector.save(path)` and `an.FaultDetector.load(path)` store everything, names included.
+Your own limits: `limits = detector.limits` gives a copy, a dict of arrays `level`, `lasting`, `rough` and `still` in standard
+deviations; change it, then assign it back. `detector.save(path)` and `an.FaultDetector.load(path)` store everything, names included.
 
 Next: [Simulation and control](sim.md), or [camera pictures](image.md) and their dirty lenses.

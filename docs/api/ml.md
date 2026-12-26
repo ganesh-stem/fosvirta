@@ -550,7 +550,7 @@ score(X: object, y: object) -> float
 ## HistGradientBoostingClassifier
 
 ```python
-HistGradientBoostingClassifier(learning_rate: float = 0.1, max_iter: int = 100, max_leaf_nodes: object = 31, max_depth: object | None = None, min_samples_leaf: int = 20, l2_regularization: float = 0.0, max_bins: int = 255, early_stopping: object = 'auto', validation_fraction: object | None = 0.1, n_iter_no_change: int = 10, tol: float = 1e-07, seed: int = 0, num_threads: int = 0, gradient_bits: object | None = None, eval_metric: object = 'loss', higher_is_better: object | None = None, keep_best: bool = True, verbose: int = 0) -> None
+HistGradientBoostingClassifier(learning_rate: float = 0.1, max_iter: int = 100, max_leaf_nodes: object | None = 31, max_depth: object | None = None, min_samples_leaf: int = 20, l2_regularization: float = 0.0, max_bins: int = 255, early_stopping: object = 'auto', validation_fraction: object | None = 0.1, n_iter_no_change: int = 10, tol: float = 1e-07, seed: int = 0, num_threads: int = 0, gradient_bits: object | None = None, eval_metric: object = 'loss', higher_is_better: object | None = None, keep_best: bool = True, verbose: int = 0) -> None
 ```
 
 Histogram gradient boosting (scikit-learn's, with its early stopping): log loss, one tree per class per iteration for more than two classes. gradient_bits=2..8: quantized training (faster histograms, slightly different trees); None: exact.
@@ -614,7 +614,7 @@ Accuracy (classifiers) or R^2 (regressors).
 ## HistGradientBoostingRegressor
 
 ```python
-HistGradientBoostingRegressor(learning_rate: float = 0.1, max_iter: int = 100, max_leaf_nodes: object = 31, max_depth: object | None = None, min_samples_leaf: int = 20, l2_regularization: float = 0.0, max_bins: int = 255, early_stopping: object = 'auto', validation_fraction: object | None = 0.1, n_iter_no_change: int = 10, tol: float = 1e-07, seed: int = 0, num_threads: int = 0, gradient_bits: object | None = None, eval_metric: object = 'loss', higher_is_better: object | None = None, keep_best: bool = True, verbose: int = 0) -> None
+HistGradientBoostingRegressor(learning_rate: float = 0.1, max_iter: int = 100, max_leaf_nodes: object | None = 31, max_depth: object | None = None, min_samples_leaf: int = 20, l2_regularization: float = 0.0, max_bins: int = 255, early_stopping: object = 'auto', validation_fraction: object | None = 0.1, n_iter_no_change: int = 10, tol: float = 1e-07, seed: int = 0, num_threads: int = 0, gradient_bits: object | None = None, eval_metric: object = 'loss', higher_is_better: object | None = None, keep_best: bool = True, verbose: int = 0) -> None
 ```
 
 Histogram gradient boosting, squared error. gradient_bits=2..8: quantized training (faster histograms, slightly different trees); None: exact.
@@ -717,7 +717,7 @@ R^2 of the predictions.
 ## IsolationForest
 
 ```python
-IsolationForest(n_estimators: int = 100, max_samples: object = 'auto', contamination: object = 'auto', seed: int = 0, num_threads: int = 0) -> None
+IsolationForest(n_estimators: int = 100, max_samples: object | None = 'auto', contamination: object = 'auto', seed: int = 0, num_threads: int = 0) -> None
 ```
 
 Isolation forest (scikit-learn's scoring): score_samples lower = more abnormal; predict: 1 / -1.
