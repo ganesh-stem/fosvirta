@@ -37,10 +37,12 @@ fv.set_memory_limit(None)                # no limit
 | `fv.set_memory_limit(limit)` | bytes (an int), a string such as `"8GB"`, `"512MB"` or `"60%"` (of the RAM), or `None` / `"off"` for no limit |
 | `fv.memory_limit()` | the current limit in bytes (0 = no limit) |
 | `fv.memory_stats()` | a dict with `ram_bytes`, `disk_bytes`, `limit_bytes` and the spill directory |
-| `fv.set_spill_dir(path)` | where spill files go; a private folder `fosvirta-spill-<uid>` is made inside |
+| `fv.set_spill_dir(path)` | where spill files go; a private folder `fosvirta-spill-<user>` is made inside |
 
-Without `set_spill_dir`, spill files go to `FOSVIRTA_SPILL_DIR`, else `TMPDIR`, else `/var/tmp`, else `/tmp`. Folders
-on RAM-backed file systems (tmpfs) are skipped, since spilling to them would save no memory.
+Without `set_spill_dir`, spill files go to `FOSVIRTA_SPILL_DIR`, else to the system's folder for temporary files (Windows: `TEMP`;
+Linux: `TMPDIR`, else `/var/tmp`, else `/tmp`). Folders on RAM-backed file systems (tmpfs) are skipped, since spilling to them
+would save no memory. On Windows, tables that were in RAM before go to the system's page file, which must be switched on (it is
+unless you changed that).
 
 ## How it works
 

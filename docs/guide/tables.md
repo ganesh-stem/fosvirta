@@ -37,7 +37,7 @@ print(sales.schema)     # [('region', 'string'), ('product', 'string'), ('quanti
 ## Parquet files
 
 `read_parquet` reads a Parquet file, such as one written by pandas, Spark or DuckDB, into a table, and `write_parquet`
-writes one back. Each row group becomes a record batch, and the row groups are decoded in parallel.
+writes one back. The row groups are decoded in parallel.
 
 ```python
 import os, tempfile
@@ -72,7 +72,9 @@ columns (lists, structs, maps) and encrypted files raise `fv.ParquetError`; for 
 `columns=[...]` reads the flat ones. `write_parquet` options: `compression` (`"snappy"`, `"zstd"` or `"none"`),
 `row_group_rows` (default 1,048,576) and `dictionary_encode`.
 
-`fv.from_dict({name: values})` builds a table from NumPy arrays, lists or pandas columns.
+`fv.from_dict({name: values})` builds a table from NumPy arrays, lists or pandas columns. `None` and pandas' `NA` become
+nulls; so does `NaN` among text, which is how pandas marks a missing one. Among numbers a `NaN` stays a number. A list that
+mixes text and numbers raises an error, and so does an integer beyond 64 bits.
 
 ## Looking at a table
 

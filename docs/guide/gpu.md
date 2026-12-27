@@ -2,7 +2,7 @@
 
 Neural networks train and predict on an NVIDIA GPU with `device="gpu"`, and so does MPPI (see [Planning and control](planning.md)). The CUDA toolkit is not needed. You need:
 
-- the NVIDIA driver (on WSL2, the Windows driver provides it);
+- the NVIDIA driver, on Windows or Linux (on WSL2, the Windows driver provides it);
 - NVRTC, CUDA's runtime compiler: `pip install nvidia-cuda-nvrtc-cu12`, or `pip install "fosvirta[gpu]"`, which installs exactly that package. Any NVRTC that is found (see [Finding NVRTC](#finding-nvrtc)) works, so a CUDA installation is enough.
 
 ```python
@@ -76,6 +76,6 @@ NVRTC is found automatically, in this order:
 1. the `FOSVIRTA_NVRTC_PATH` environment variable;
 2. the active Python environment (`VIRTUAL_ENV`, `CONDA_PREFIX`);
 3. the system library path;
-4. the usual install places (`~/.local`, virtual environments, conda, `/usr/local/cuda*`).
+4. the usual install places (`~/.local`, virtual environments, conda, `/usr/local/cuda*`; on Windows the CUDA toolkit's folder).
 
 Next: [Reinforcement learning](rl.md).

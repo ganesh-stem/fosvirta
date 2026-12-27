@@ -12,6 +12,7 @@ from fosvirta import control
 | [`CMAES`](#cmaes) | Covariance matrix adaptation evolution strategy (Hansen 2016, arXiv:1604.00772): a minimiser that samples candidates, keeps the best half and adapts the... |
 | [`ComplementaryFilter`](#complementaryfilter) | Roll and pitch (radians) from gyro rates and an accelerometer: alpha of the gyro-integrated angle plus 1 - alpha of the accelerometer's (smooth like the... |
 | [`ILQR`](#ilqr) | Iterative LQR / DDP trajectory optimisation (Tassa et al.): smooth, locally optimal plans and feedback gains for the same models as MPPI ('unicycle',... |
+| [`LearnedStep`](#learnedstep) | What learned_step returns: call it as step(x, u, dt). |
 | [`MPPI`](#mppi) | Model predictive path integral control for many agents at once. |
 | [`NMPC`](#nmpc) | Nonlinear MPC with hard constraints: iLQR inside an augmented Lagrangian (ALTRO). |
 | [`PID`](#pid) | PID(kp, ki, kd, out_min, out_max, i_limit, d_filter, channels): update(setpoint, measurement, dt) -> output (a float for one channel and scalar inputs, else... |
@@ -220,6 +221,10 @@ solve(x0: object, U0: object | None = None) -> dict
 ```
 
 Optimise from x0 (warm-started from the last plan, or U0).
+
+## LearnedStep
+
+What learned_step returns: call it as step(x, u, dt).
 
 ## MPPI
 
@@ -622,7 +627,7 @@ reset() -> None
 ## add_rows
 
 ```python
-add_rows(dynamics: object, x: object, u: object, x_next: object, physics: object | None = None, dt: float = 0.1) -> None
+add_rows(dynamics: fosvirta.rl.Dynamics, x: object, u: object, x_next: object, physics: object | None = None, dt: float = 0.1) -> None
 ```
 
 Adds transitions (x, u, x_next) to a fosvirta.rl.Dynamics for learning-based MPC; with physics, the network is trained on the residual over it.
@@ -694,7 +699,7 @@ GPMP2 (Mukadam et al. 2018): planning as inference on a Gaussian-process traject
 ## learned_step
 
 ```python
-learned_step(dynamics: object, physics: object | None = None, pos_dims: int = 2, dt: float = 0.1, member: int = -2) -> object
+learned_step(dynamics: fosvirta.rl.Dynamics, physics: object | None = None, pos_dims: int = 2, dt: float = 0.1, member: int = -2) -> fosvirta.control.LearnedStep
 ```
 
 A step function step(x, u, dt) -> next x for MPPI(model=...) from a trained fosvirta.rl.Dynamics (continuous actions): learning-based MPC. With physics (a step function of your own) the network is the RESIDUAL on top of it; train it with add_rows(..., physics=...). member -2: the ensemble mean.

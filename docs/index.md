@@ -13,7 +13,7 @@ sensors, model export and distributed computing, all running multithreaded outsi
 pip install fosvirta
 ```
 
-Linux x86-64, Python 3.10–3.13. Only NumPy is required.
+Windows and Linux on x86-64, Python 3.10–3.13. Only NumPy is required.
 
 ```python
 import numpy as np

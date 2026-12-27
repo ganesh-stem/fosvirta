@@ -23,10 +23,10 @@ import fosvirta as fv
 | [`parse_csv_values`](#parse_csv_values) | Parse a column of CSV lines (e.g. the 'value' column of consumed stream records) into a typed Table, with the given header line (column names), using the... |
 | [`parse_json_values`](#parse_json_values) | Parse a column of JSON objects (e.g. consumed stream records) into a typed Table. |
 | [`read_csv`](#read_csv) | Read a CSV file into a columnar Table. |
-| [`read_parquet`](#read_parquet) | Read a Parquet file into a columnar Table (one record batch per row group). |
+| [`read_parquet`](#read_parquet) | Read a Parquet file into a columnar Table (row groups become record batches, large ones several). |
 | [`revoke_certificate`](#revoke_certificate) | Revoke a certificate issued by the CA and rewrite &lt;ca_dir>/crl.pem. |
 | [`set_memory_limit`](#set_memory_limit) | Column data stays in RAM up to this limit; beyond it, new data goes to spill files on disk and is paged in when used. |
-| [`set_spill_dir`](#set_spill_dir) | Directory for spill files (a private 'fosvirta-spill-&lt;uid>' folder is made inside). |
+| [`set_spill_dir`](#set_spill_dir) | Directory for spill files (a private 'fosvirta-spill-&lt;user>' folder is made inside). |
 | [`simd_level`](#simd_level) | SIMD kernel used by the CSV scanner. |
 | [`sql`](#sql) | Run a SQL SELECT on local tables: fosvirta.sql('SELECT region, SUM(quantity) AS q FROM sales GROUP BY region', {'sales': t}). |
 | [`sql_explain`](#sql_explain) | The plan fosvirta.sql would run, as text. |
@@ -112,7 +112,7 @@ Partitions of the topic: where each lives and its first / next offset.
 distribute(name: str, table: fosvirta.Table) -> None
 ```
 
-Ship a local table to the workers (batches dealt round-robin).
+Ship a local table to the workers, about the same number of rows to each.
 
 ### Cluster.drop
 
@@ -445,7 +445,7 @@ Create &lt;out_dir>/&lt;name>.crt/.key signed by the CA. role: 'worker' (TLS ser
 from_dict(columns: dict) -> fosvirta.Table
 ```
 
-A Table from {name: values}: NumPy arrays, lists or pandas columns. Integers and booleans become Int64, floats Float64, text String; None is a null (a NaN stays a number).
+A Table from {name: values}: NumPy arrays, lists or pandas columns. Integers and booleans become Int64, floats Float64, text String. None and pandas' NA become nulls; so does NaN among text (among numbers it stays a number).
 
 ## memory_limit
 
@@ -501,7 +501,7 @@ Read a CSV file into a columnar Table. dictionary_encode stores repeated strings
 read_parquet(path: str, columns: Sequence[str] | None = None, num_threads: int = 0, dictionary_encode: bool = True, validate_utf8: bool = True) -> fosvirta.Table
 ```
 
-Read a Parquet file into a columnar Table (one record batch per row group). columns: the names to read, in order (default all; columns that are not asked for are never decoded). Integers, booleans, dates and timestamps become Int64 (timestamps keep their integer value), floats and decimals Float64, text and binary String. Nested and repeated columns, and Brotli or LZO compression, raise an error.
+Read a Parquet file into a columnar Table (row groups become record batches, large ones several). columns: the names to read, in order (default all; columns that are not asked for are never decoded). Integers, booleans, dates and timestamps become Int64 (timestamps keep their integer value), floats and decimals Float64, text and binary String. Nested and repeated columns, and Brotli or LZO compression, raise an error.
 
 ## revoke_certificate
 
@@ -525,7 +525,7 @@ Column data stays in RAM up to this limit; beyond it, new data goes to spill fil
 set_spill_dir(dir: str) -> None
 ```
 
-Directory for spill files (a private 'fosvirta-spill-&lt;uid>' folder is made inside). '' = automatic (FOSVIRTA_SPILL_DIR, TMPDIR, /var/tmp; RAM-backed tmpfs is skipped).
+Directory for spill files (a private 'fosvirta-spill-&lt;user>' folder is made inside). '' = automatic (FOSVIRTA_SPILL_DIR, else the system's folder for temporary files: TEMP on Windows, TMPDIR or /var/tmp on Linux; RAM-backed tmpfs is skipped).
 
 ## simd_level
 

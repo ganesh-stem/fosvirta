@@ -45,13 +45,16 @@ On real machines, run one worker per machine as a small script, with a certifica
 machine's address:
 
 ```py
-import threading
+import time
 import fosvirta as fv
 
 worker = fv.Worker(ca="ca.crt", cert="worker1.crt", key="worker1.key",
                    bind="0.0.0.0", port=7400, data_dir="/data/fosvirta")
-threading.Event().wait()          # serve until the process is stopped
+while True:                       # serve until the program is stopped (Ctrl+C)
+    time.sleep(60)
 ```
+
+On Windows, the firewall asks at the first start whether Python may accept connections: allow it for your private network.
 
 `Worker` options include `max_memory_mb` (budget for stored tables), `policy` (a file saying who may read, write or
 load which tables), `audit_log` (a log of every request), `max_query_ms` and `max_concurrent_queries`.
@@ -67,7 +70,7 @@ with open(path, "w") as f:
     f.writelines(f"{u},{c},{a:.2f},{l:.1f}\n" for u, c, a, l in zip(
         rng.integers(0, 50_000, n), rng.choice(["de", "in", "us", "br"], n), rng.gamma(2, 20, n), rng.normal(120, 30, n)))
 
-cluster.distribute("events", fv.read_csv(path))       # send a local table, batch by batch
+cluster.distribute("events", fv.read_csv(path))       # send a local table, the same share to each worker
 print(cluster.tables())
 ```
 

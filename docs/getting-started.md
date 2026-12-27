@@ -8,9 +8,9 @@ pip install fosvirta
 
 | Requirement | |
 |---|---|
-| Operating system | Linux, x86-64 (on Windows, use WSL2) |
+| Operating system | Windows 11 (64-bit; Windows 10 should work too, but is not tested), or Linux with glibc 2.34 or newer (Ubuntu 22.04+, Debian 12+, RHEL 9+, Fedora) |
 | Python | 3.10, 3.11, 3.12 or 3.13 |
-| CPU | x86-64-v3 (most CPUs since 2015: AVX2 and FMA) |
+| CPU | x86-64-v3 (most Intel and AMD CPUs since 2015: AVX2 and FMA) |
 | Dependencies | NumPy |
 | Optional | an NVIDIA GPU for [neural-network training](guide/gpu.md); `onnxruntime` to run [exported models](guide/deploy.md) |
 
@@ -20,6 +20,9 @@ Check the installation:
 import fosvirta as fv
 print(fv.simd_level())      # the vector instructions in use, e.g. "avx2"
 ```
+
+`pip` picks the package for your system and your Python. Your own code is the same on Windows and Linux: this import is all it
+needs.
 
 ## The modules
 
@@ -77,7 +80,7 @@ print("test accuracy:", fv.ml.accuracy_score(y[4000:], model.predict(X[4000:])))
   that the parent has already used needs [the "spawn" method](guide/gpu.md#several-processes)).
 - **NumPy in and out.** Inputs are NumPy arrays (or lists); results are NumPy arrays. float32 arrays are used in place
   where a function supports them, without a copy.
-- **Saving.** Models have `save(path)`; `fv.ml.load(path)` (or `fv.nn.load`, `fv.rl.load`) restores them.
+- **Saving.** Models have `save(path)`; `fv.ml.load(path)` (or `fv.nn.load`, `fv.rl.load`) restores them. The files are the same on Windows and Linux.
 - **Help.** Every function has a docstring: `help(fv.read_csv)`. The [API reference](api/index.md) collects them.
 
 ## Next

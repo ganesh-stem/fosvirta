@@ -84,7 +84,9 @@ agent.learn(1500)
 print(agent.act(np.array([[-0.7], [0.3], [0.8]], np.float32), explore=False).ravel())    # all close to -0.5
 ```
 
-On the pendulum dataset above (20,000 rows of the -681 policy, 20,000 steps, three seeds), plain offline SAC collapses to -1614, worse than random; `cql_alpha=1` reaches -445 (-454, -538, -343), better than the policy that produced the data, and `cql_alpha=5` -666, more conservative. On the narrow-action game, the greedy action of plain SAC is up to 1.0 away from the data's band on one of three seeds (0.28, 0.15, 1.01); with CQL it stays within 0.03.
+On the pendulum dataset above (20,000 rows of the -681 policy, 20,000 steps, three seeds), plain offline SAC collapses to -1614, worse than random; `cql_alpha=1` reaches -445 (-454, -538, -343), better than the policy that produced the data, and `cql_alpha=5` -666, more conservative. On 20,000 rows of a hand-written controller with soft actions (mean return -170; 6,000 steps, three seeds), `cql_alpha=1` reaches -165 and `cql_alpha=5` -168, plain offline SAC -1384. On the narrow-action game, the greedy action of plain SAC is up to 1.0 away from the data's band on one of three seeds (0.28, 0.15, 1.01); with CQL it stays within 0.03.
+
+It depends on the data. From the rows of another controller, one that jumps between the limits of the action (mean return -178), SAC with CQL gets no further than -1265 in 10,000 steps, and other learning rates or a smaller scale of the rewards did not help; TD3+BC reaches -152 from the same rows. So try `bc_weight` and `Iql` (below) on your rows as well.
 
 ## Implicit Q-learning
 
