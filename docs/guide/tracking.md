@@ -133,6 +133,39 @@ buoy.observe(35, None)                                                # nothing 
 print("after 15 s more:", buoy.lost, "; seen again:", buoy.observe(36, [30.0, 5.0]), buoy.position)
 ```
 
+## Which detection belongs to whom?
+
+A detector finds boxes in every picture, but it does not say which box is the same person as a moment ago. `ObjectTracker` gives every object a number and keeps it
+through gaps, crossings and weak detections:
+
+```python
+rng = np.random.default_rng(3)
+start, speed = rng.uniform(0, 900, (12, 2)), rng.uniform(-6, 6, (12, 2))
+objects = tr.ObjectTracker()
+numbers = []
+for k in range(60):
+    middle = start + k * speed + rng.normal(0, 1.5, (12, 2))
+    boxes = np.concatenate([middle - [20, 45], middle + [20, 45]], axis=1)      # x1, y1, x2, y2
+    seen = rng.random(12) > 0.1                                                 # one in ten is missed
+    ids = np.full(12, -1)
+    ids[seen] = objects.update(boxes[seen], scores=rng.uniform(0.4, 1, seen.sum()))
+    numbers.append(ids)
+numbers = np.array(numbers)
+print("numbers per object:", [len(np.unique(column[column >= 0])) for column in numbers.T])
+```
+
+`update` returns the number of each detection, -1 for one it does not trust yet. Weak detections continue tracks but start none (as in ByteTrack); the direction of motion counts, and after a gap
+the filter is led along the way in between (as in OC-SORT). Pass `features=` (a vector per detection from a network) and looks count as well. With `boxes=False` it follows points in the
+plane or in space (`axes=3`): aircraft, boats, drones.
+
+`tr.assign(cost, limit)` is the piece underneath: the cheapest way to pair rows with columns. `tr.number_score(truth, given)` says how well the numbers were kept (IDF1 and the number of changes).
+
+| | |
+|---|---|
+| 60 objects in a picture | 0.05 to 0.07 ms |
+| Pairing 1000 with 1000 at random costs | 30 ms; SciPy 41 ms |
+| Pairing 1000 with 3000 | 7 ms; SciPy 19 ms |
+
 ## Your own model
 
 A model describes one axis in continuous time: `x' = A x` plus noise of covariance `Q` per second, measured as `z = H x`.

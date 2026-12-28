@@ -424,9 +424,33 @@ print(np.argmax(m.policy_output(np.eye(3, dtype=np.float32)), axis=1))   # [0 1 
 print(stats["kept"], stats["rows"])                                     # 200 of 400 rows kept
 ```
 
+## Q-learning without a memory: PQN
+
+`fv.rl.Pqn` (Gallici et al., ICLR 2025) needs no replay memory and no target network. Many environments step side by side, and every few steps the network learns from just these rows and forgets
+them. That is simple and quick; layer normalisation keeps it stable. The environments may be anything that steps in rows:
+
+```python
+rng = np.random.default_rng(0)
+cells, walkers = 12, 32                                              # a corridor: only its far end pays
+agent = fv.rl.Pqn(cells, 2, n_envs=walkers, gamma=0.95, explore_steps=30_000, seed=0)
+at, look = np.zeros(walkers, int), np.eye(cells, dtype=np.float32)
+while agent.steps < 60_000:
+    for _ in range(32):
+        action = agent.act(look[at])
+        after = np.clip(at + np.where(action == 1, 1, -1), 0, cells - 1)
+        there = after == cells - 1
+        agent.add(look[at], action, there.astype(float), look[after], there, np.zeros(walkers, bool))
+        at = np.where(there, 0, after)
+    agent.learn()
+print("value at the start", agent.q(look[:1]).max().round(3), "of", round(0.95 ** (cells - 2), 3), "; always to the right:", (agent.act(look[:-1], explore=False) == 1).all())
+```
+
+On CartPole with 32 carts it reaches the full 500 on three of three seeds after 150,000 steps, in 3 seconds on a laptop. In the same time the `dqn` agent with its default options, which steps one cart, makes
+50,000 steps and reaches 80 to 170.
+
 ## Planning with a learned model: MuZero
 
-`fv.rl.MuZero` (Schrittwieser et al., Nature 2020) learns a model that is used only for planning. Three networks: a representation `h(obs)` that makes a latent state, a dynamics `g(latent, action)` that predicts the next latent state and the reward, and a prediction `f(latent)` that gives a policy and a value. Acting runs a Monte-Carlo tree search in the latent space (the search itself, with PUCT selection, is in C++ as `rl_mcts.h` and works with any model you can call). The search's visit counts become the policy target, and the model is trained by unrolling it along the actions really taken. The loop is yours: `act` returns `(action, policy, value)`; after stepping the environment you pass them to `observe`, close the episode with `end_episode`, and call `learn`. Discrete actions and one agent; values and rewards are regressed as scalars after the `sign(x)(sqrt(|x|+1)-1)` rescaling instead of the paper's categorical supports, replay is uniform, and value targets use the root values stored at collection time (no Reanalyse).
+`fv.rl.MuZero` (Schrittwieser et al., Nature 2020) learns a model that is used only for planning. Three networks: a representation `h(obs)` that makes a latent state, a dynamics `g(latent, action)` that predicts the next latent state and the reward, and a prediction `f(latent)` that gives a policy and a value. Acting runs a Monte-Carlo tree search in the latent space, with PUCT selection. The search's visit counts become the policy target, and the model is trained by unrolling it along the actions really taken. The loop is yours: `act` returns `(action, policy, value)`; after stepping the environment you pass them to `observe`, close the episode with `end_episode`, and call `learn`. Discrete actions and one agent; values and rewards are regressed as scalars after the `sign(x)(sqrt(|x|+1)-1)` rescaling instead of the paper's categorical supports, replay is uniform, and value targets use the root values stored at collection time (no Reanalyse).
 
 ```python
 import numpy as np
@@ -692,6 +716,35 @@ print(policy.act(np.array([[0, 0, 0.5, 0.0]], np.float32)))   # moves right, tow
 
 Discrete action spaces take the argmax of the linear outputs. `normalize_obs=True` (default) keeps a running mean and
 deviation of every state seen, as the paper does.
+
+## In which conditions to practise
+
+An agent that has only ever flown one drone in still air fails with another drone in wind. So masses, winds and sensor noise should vary while it learns, but not faster than it can follow.
+`WideningConditions` starts near the ordinary and spreads each number as far as the agent still succeeds often enough (DORAEMON, ICLR 2024):
+
+```python
+c = fv.rl.WideningConditions({"mass": (0.5, 1.0, 3.0), "wind": (0.0, 1.0, 12.0)}, success=0.7, seed=0)   # low, ordinary, high
+strength = 13.0
+while c.updates < 60:
+    x = c.sample(64)                                                     # conditions for 64 episodes
+    went_well = 9.81 * x[:, 0] + 0.5 * x[:, 1] < strength                # stands for running them
+    if c.tell(x, went_well):
+        strength += 0.15                                                 # stands for the agent's learning
+print("90% of the practice:", {k: (round(a, 1), round(b, 1)) for k, (a, b) in c.between(0.9).items()}, "; success", round(c.success_rate, 2))
+```
+
+For numbered levels (maps, seeds) there is `LevelReplay`: it goes back to the levels with most left to learn and to those not seen for long (prioritized level replay, ICML 2021).
+
+```python
+levels = fv.rl.LevelReplay(200, sharp=1.0, seed=0)
+for _ in range(500):
+    level = levels.next()
+    left_to_learn = 1.0 if level % 10 == 0 else 0.1                      # e.g. the mean size of the value errors in the episode
+    levels.tell(level, left_to_learn)
+print("seen", levels.seen, "levels; chance that a hard one comes next", levels.chances[::10].sum().round(2))
+```
+
+Neither knows anything about the agent, so they work with every algorithm here and with your own.
 
 ## Exporting a policy
 

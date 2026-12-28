@@ -58,7 +58,7 @@ the column of Allen's Fig. 7, not his smoothed bell.
 
 ## A drone in wind (reinforcement learning)
 
-`fv.rl.DroneInWind` is a batched C++ environment. Each episode draws a mean wind, its Dryden gusts, a start height and a goal
+`fv.rl.DroneInWind` is a batched environment. Each episode draws a mean wind, its Dryden gusts, a start height and a goal
 in the air. The drone has six degrees of freedom. Its command is the thrust and the three body rates, the interface that
 learned drone racing uses. Thrust, gravity and a drag linear in the velocity through the air act on it. Both thrust and
 drag scale with the air density at the height. The numbers are those of a 0.8 kg quadrotor with a thrust-to-weight ratio
@@ -82,6 +82,17 @@ def hover_to_goal(obs, arena=50.0):
 for _ in range(400):
     obs, reward, terminated, truncated = env.step(hover_to_goal(obs))
 print("reached the goal in", int((env.state["outcomes"] == 1).sum()), "of 16 episodes")
+```
+
+`world="mars"`, `"titan"` or `"venus"` gives the drone the gravity and the air of that world ([Space](space.md)). The thrust-to-weight ratio then holds on
+that ground: it is a drone built for the place. On Mars hardly any air slows it down; on Titan it weighs little, and every breeze carries it along.
+
+```python
+there = rl.DroneInWind(n_envs=16, world="mars")
+obs = there.reset(np.arange(16))
+for _ in range(20):
+    obs, *_ = there.step(np.tile(np.float32([1, 0, 0, 0]), (16, 1)))                     # full thrust for a second
+print("climbing on Mars with", there.state["velocities"][:, 2].mean().round(2), "m/s")
 ```
 
 Observation (21 numbers): the goal in the body frame, the distance, the velocity in the body frame, the direction of gravity in the

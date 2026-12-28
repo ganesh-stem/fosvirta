@@ -8,10 +8,12 @@ from fosvirta import ml
 
 | name | summary |
 |---|---|
+| [`AdaptiveLimit`](#adaptivelimit) | A limit for errors that arrive one after the other, corrected at every step so that the share of misses stays at `miss` even when the data change... |
 | [`AdaptiveSkewnessHandler`](#adaptiveskewnesshandler) | Yeo-Johnson / Box-Cox transforms of skewed columns, with thresholds adapted to the skewness pattern of all columns. |
 | [`AdaptiveWinsorizer`](#adaptivewinsorizer) | Skewness handling (optional), then per-column percentiles chosen from the share of IQR outliers (1/99, 2/98 or 3/97), infinite values replaced by the Q1/Q3... |
 | [`AgglomerativeClustering`](#agglomerativeclustering) | Hierarchical clustering. |
 | [`BernoulliNB`](#bernoullinb) | Naive Bayes for binary features (x > binarize), smoothing alpha. |
+| [`ConformalSets`](#conformalsets) | Turns a classifier's probabilities into sets of classes that contain the right one with probability 1 - miss, however wrong the probabilities are: fit on... |
 | [`DBSCAN`](#dbscan) | Density-based clustering (exact, KD-tree). |
 | [`DecisionTreeClassifier`](#decisiontreeclassifier) | CART classification tree on binned features: exact (scikit-learn's splits) when a feature has &lt;= max_bins (65535) distinct values. |
 | [`DecisionTreeRegressor`](#decisiontreeregressor) | CART regression tree (squared error) on binned features. |
@@ -19,6 +21,7 @@ from fosvirta import ml
 | [`ElasticNet`](#elasticnet) | Linear regression with a mix of L1 and L2 penalties (scikit-learn's ElasticNet). |
 | [`GaussianMixture`](#gaussianmixture) | Gaussian mixture fitted by EM (initialized by k-means). |
 | [`GaussianNB`](#gaussiannb) | Gaussian naive Bayes (scikit-learn's var_smoothing). |
+| [`HDBSCAN`](#hdbscan) | Clusters of any shape and of different density, without choosing a distance or a number (Campello et al. |
 | [`HistGradientBoostingClassifier`](#histgradientboostingclassifier) | Histogram gradient boosting (scikit-learn's, with its early stopping): log loss, one tree per class per iteration for more than two classes. |
 | [`HistGradientBoostingRegressor`](#histgradientboostingregressor) | Histogram gradient boosting, squared error. |
 | [`HuberRegressor`](#huberregressor) | Robust regression (scikit-learn HuberRegressor): squared loss for \|r\| &lt;= epsilon\*scale, linear beyond; the scale is fitted too. |
@@ -36,6 +39,7 @@ from fosvirta import ml
 | [`LogisticRegression`](#logisticregression) | Logistic regression, scikit-learn's objective C sum(log loss) + 1/2\|\|W\|\|^2: binary (sigmoid) or multinomial (softmax). |
 | [`MaxAbsScaler`](#maxabsscaler) | x / max\|x\| per feature. |
 | [`MinMaxScaler`](#minmaxscaler) | Each feature to feature_range: x \* scale_ + min_. |
+| [`MiniRocket`](#minirocket) | Thousands of simple features of a time series, for telling series apart with a linear model (Dempster, Schmidt and Webb, KDD 2021): how often each of 84... |
 | [`MultinomialNB`](#multinomialnb) | Naive Bayes for counts (non-negative features), smoothing alpha. |
 | [`OutlierHandler`](#outlierhandler) | Outliers by bounds: method 'iqr' (Q1 - k IQR, Q3 + k IQR; k = 1.5), 'zscore' (mean +- k std; k = 3), 'modified_zscore' (median +- k MAD / 0.6745; k = 3.5),... |
 | [`PCA`](#pca) | Principal component analysis (scikit-learn's full solver, computed from the covariance: the data is never copied or centred in memory; component signs as... |
@@ -43,13 +47,19 @@ from fosvirta import ml
 | [`RandomForestClassifier`](#randomforestclassifier) | Random forest: bootstrap rows, a random feature subset per split, trees in parallel. |
 | [`RandomForestRegressor`](#randomforestregressor) | Random forest regression (max_features: all by default). |
 | [`Ridge`](#ridge) | Least squares + alpha \|\|w\|\|^2 (scikit-learn Ridge); closed form. |
+| [`RidgeCV`](#ridgecv) | Least squares with the penalty alpha that predicts best: every row is left out once, exactly and without fitting again. |
+| [`RidgeClassifierCV`](#ridgeclassifiercv) | A linear classifier by least squares on +1 (this class) and -1 (another), with the penalty chosen as in RidgeCV: the usual partner of MiniRocket. |
 | [`RobustScaler`](#robustscaler) | (x - median) / IQR (quantile_range in percent, as scikit-learn). |
 | [`SGDClassifier`](#sgdclassifier) | Stochastic gradient descent (scikit-learn's SGDClassifier updates): hinge, log_loss, modified_huber, squared_hinge, perceptron; one-vs-rest in parallel. |
 | [`SGDRegressor`](#sgdregressor) | Stochastic gradient descent (scikit-learn's SGDRegressor updates). |
 | [`SearchCV`](#searchcv) | A fitted hyperparameter search (made by GridSearchCV, RandomizedSearchCV or HalvingSearchCV): fit(X, y), then best_params_, best_score_, best_estimator_,... |
 | [`StandardScaler`](#standardscaler) | (x - mean) / std (population std; constant features: 1). |
 | [`TSNE`](#tsne) | t-SNE (van der Maaten & Hinton; Barnes-Hut for 1000+ rows): a 2-D or 3-D map that keeps local neighbourhoods. |
+| [`TargetEncoder`](#targetencoder) | Categories as numbers: every category becomes the mean of the target in its rows, pulled towards the overall mean where rows are few. |
+| [`TreeExplainer`](#treeexplainer) | Why did a tree model say that? |
+| [`Tuner`](#tuner) | Finds good settings of anything that is slow to try, in few trials: it learns from the trials so far where good ones lie (tree-structured Parzen estimator). |
 | [`UMAP`](#umap) | UMAP (McInnes, Healy & Melville): a map that keeps local neighbourhoods and more of the global layout than t-SNE, and places new rows with transform(). |
+| [`VectorIndex`](#vectorindex) | The nearest of many vectors (embeddings of texts, pictures, products) without comparing with all of them. |
 | [`Winsorizer`](#winsorizer) | Per-column percentile bounds (pandas quantile); values below / above are clipped. |
 | [`GridSearchCV`](#gridsearchcv) | Every combination of param_grid (a dict of value lists, or a list of such dicts), scored by cross validation. |
 | [`HalvingSearchCV`](#halvingsearchcv) | Successive halving: try many settings cheaply, keep the best 1/factor, give them factor times more, until one round runs at the full budget. |
@@ -57,6 +67,7 @@ from fosvirta import ml
 | [`StratifiedKFold`](#stratifiedkfold) | k-fold splits keeping each fold's class mix (scikit-learn's allocation); split(X, y). |
 | [`accuracy_score`](#accuracy_score) | Fraction of predictions equal to the true labels. |
 | [`classification_report`](#classification_report) | A text report of precision, recall and F1 for each class. |
+| [`conformal_limit`](#conformal_limit) | The size of error that a new row does not pass with probability 1 - miss, whatever the model: scores are its errors on rows it was not trained on, for... |
 | [`confusion_matrix`](#confusion_matrix) | Rows: true class, columns: predicted (labels sorted, or as given). |
 | [`cross_val_predict`](#cross_val_predict) | Out-of-fold predictions: each row predicted by a model that never saw it (for stacking, blending and honest validation). |
 | [`cross_val_score`](#cross_val_score) | One score per fold (higher is better). |
@@ -85,6 +96,29 @@ from fosvirta import ml
 | [`train_test_split`](#train_test_split) | Split arrays (numpy, lists, pandas) into train and test parts: [a_train, a_test, b_train, b_test, ...]. |
 | [`trustworthiness`](#trustworthiness) | How well an embedding keeps local neighbourhoods, in [0, 1] (as scikit-learn's trustworthiness; exact, O(rows^2)). |
 | [`uniform`](#uniform) | Floats spread evenly over [low, high). |
+
+## AdaptiveLimit
+
+```python
+AdaptiveLimit(miss: float = 0.1, rate: float = 0.05, window: int = 200, correct: bool = True) -> None
+```
+
+A limit for errors that arrive one after the other, corrected at every step so that the share of misses stays at `miss` even when the data change (forecasts, moving obstacles, sensors that age). rate: how strongly one miss moves it, as a share of the errors' spread over the last `window`; correct: also undo any drift of the share so far.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `limit` |  | For the next error. |
+| `missed` |  | The share of misses so far. |
+
+### AdaptiveLimit.update
+
+```python
+update(score: object) -> object
+```
+
+One error, or several in order. Returns the limit that was in force for each: score > limit was a miss.
 
 ## AdaptiveSkewnessHandler
 
@@ -247,6 +281,36 @@ save(path: str) -> None
 ```python
 score(X: object, y: object) -> float
 ```
+
+## ConformalSets
+
+```python
+ConformalSets(miss: float = 0.1, adaptive: bool = True, penalty: float = 0.0, free: int = 1, random: bool = True, seed: int = 0, num_threads: int = 0) -> None
+```
+
+Turns a classifier's probabilities into sets of classes that contain the right one with probability 1 - miss, however wrong the probabilities are: fit on rows it was not trained on, then sets(). adaptive: larger sets for harder rows (False: the smallest sets on average); penalty for each class after the first `free` ones, against long sets; random: meets the share exactly instead of passing it.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `limit` | `float` |  |
+
+### ConformalSets.fit
+
+```python
+fit(proba: object, y: object) -> object
+```
+
+proba: rows x classes; y: the column of the right class, 0 .. classes - 1.
+
+### ConformalSets.sets
+
+```python
+sets(proba: object) -> object
+```
+
+Rows x classes, True for the classes that cannot be ruled out.
 
 ## DBSCAN
 
@@ -545,6 +609,36 @@ save(path: str) -> None
 
 ```python
 score(X: object, y: object) -> float
+```
+
+## HDBSCAN
+
+```python
+HDBSCAN(min_cluster_size: int = 5, min_samples: int | None = None, alpha: float = 1.0, leaves: bool = False, allow_single_cluster: bool = False, num_threads: int = 0) -> None
+```
+
+Clusters of any shape and of different density, without choosing a distance or a number (Campello et al. 2013); points that belong nowhere get the label -1.
+min_cluster_size: fewer points are not a cluster. min_samples: the neighbours (itself among them) that a point's density is measured by; more means more noise
+(default: min_cluster_size). leaves: the smallest clusters of the hierarchy instead of the most lasting ones. As scikit-learn's HDBSCAN.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `labels_` | `object` | Cluster label of each training row (-1 marks noise where the method has it). |
+| `n_clusters_` | `int` | Number of clusters found. |
+| `probabilities_` |  | How firmly each point belongs to its cluster, 0 to 1. |
+
+### HDBSCAN.fit
+
+```python
+fit(X: object, y: object | None = None) -> object
+```
+
+### HDBSCAN.fit_predict
+
+```python
+fit_predict(X: object, y: object | None = None) -> object
 ```
 
 ## HistGradientBoostingClassifier
@@ -1391,6 +1485,44 @@ save(path: str) -> None
 transform(X: object) -> object
 ```
 
+## MiniRocket
+
+```python
+MiniRocket(features: int = 9996, most_stretches: int = 32, seed: int = 0, threads: int = 0) -> None
+```
+
+Thousands of simple features of a time series, for telling series apart with a linear model (Dempster, Schmidt and Webb, KDD 2021): how often each of 84
+short patterns, stretched over the series by up to `most_stretches` lengths, exceeds a level. Then ml.RidgeClassifierCV, or any other model.
+X: n x length, or n x channels x length; every series equally long, at least 9 values.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `features` | `int` |  |
+
+### MiniRocket.fit
+
+```python
+fit(X: object, y: object | None = None) -> object
+```
+
+Chooses the levels from these series.
+
+### MiniRocket.fit_transform
+
+```python
+fit_transform(X: object, y: object | None = None) -> object
+```
+
+### MiniRocket.transform
+
+```python
+transform(X: object) -> object
+```
+
+n x features (float32), each a share from 0 to 1.
+
 ## MultinomialNB
 
 ```python
@@ -1749,6 +1881,76 @@ score(X: object, y: object) -> float
 
 R^2 of the predictions.
 
+## RidgeCV
+
+```python
+RidgeCV(alphas: object | None = None, fit_intercept: bool = True, threads: int = 0) -> None
+```
+
+Least squares with the penalty alpha that predicts best: every row is left out once, exactly and without fitting again. Also quick with far more columns
+than rows. alphas: to choose from (default 0.001 to 1000).
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `alpha_` | `float` |  |
+| `coef_` | `object` | Learned coefficients, one per feature (one row per class for multi-class models). |
+| `errors_` |  | For each alpha: the mean squared error on a row that was left out. |
+| `intercept_` | `object` | Learned intercept (bias) term. |
+
+### RidgeCV.fit
+
+```python
+fit(X: object, y: object) -> object
+```
+
+y: n values, or n x targets (one alpha for all).
+
+### RidgeCV.predict
+
+```python
+predict(X: object) -> object
+```
+
+## RidgeClassifierCV
+
+```python
+RidgeClassifierCV(alphas: object | None = None, fit_intercept: bool = True, threads: int = 0) -> None
+```
+
+A linear classifier by least squares on +1 (this class) and -1 (another), with the penalty chosen as in RidgeCV: the usual partner of MiniRocket.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `alpha_` | `float` |  |
+| `classes_` | `object` | The class labels seen during fit, in sorted order. |
+| `coef_` | `object` | Learned coefficients, one per feature (one row per class for multi-class models). |
+| `errors_` |  | For each alpha: the mean squared error on a row that was left out. |
+| `intercept_` | `object` | Learned intercept (bias) term. |
+
+### RidgeClassifierCV.decision_function
+
+```python
+decision_function(X: object) -> object
+```
+
+n x classes; two classes: n values, above 0 for the second.
+
+### RidgeClassifierCV.fit
+
+```python
+fit(X: object, y: object) -> object
+```
+
+### RidgeClassifierCV.predict
+
+```python
+predict(X: object) -> object
+```
+
 ## RobustScaler
 
 ```python
@@ -2016,6 +2218,101 @@ fit_transform(X: object) -> object
 
 The map of X (rows x n_components); float32 X is read in place.
 
+## TargetEncoder
+
+```python
+TargetEncoder(smooth: object = 'auto', folds: int = 5, classes: bool = False, seed: int = 0, num_threads: int = 0) -> None
+```
+
+Categories as numbers: every category becomes the mean of the target in its rows, pulled towards the overall mean where rows are few. For columns with many categories (cities, codes, names). smooth: 'auto' (from the data) or how many rows the overall mean counts for. classes=True: y holds classes (one column per class, one in all for two).
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `categories_` |  | The different values of each column. |
+| `classes_` | `object` | The class labels seen during fit, in sorted order. |
+| `encodings_` |  | Their numbers. |
+
+### TargetEncoder.fit
+
+```python
+fit(X: object, y: object) -> object
+```
+
+X: one column, a 2-D array, a dict of columns, a fosvirta table or a data frame; numbers, texts or any values that can be keys. Missing values are a category of their own.
+
+### TargetEncoder.fit_transform
+
+```python
+fit_transform(X: object, y: object) -> object
+```
+
+The training rows as numbers: use this one for training, not fit and then transform. Every row is encoded from the other folds, without its own target; otherwise a model learns to trust the leak.
+
+### TargetEncoder.transform
+
+```python
+transform(X: object) -> object
+```
+
+New rows: rows x columns (x classes). A category never seen becomes the overall mean.
+
+## TreeExplainer
+
+```python
+TreeExplainer(model: fosvirta.ml._TreeModel, background: object, num_threads: int = 0) -> None
+```
+
+Why did a tree model say that? How much each column pushed each prediction up or down: exact Shapley values (TreeSHAP). model: a fitted tree, forest, boosting or isolation forest; background: rows such as it was trained on (the training data, or some thousands of them), from which it takes what the model expects of a column that is not known.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `base` |  | What the model says on average over the background, before it knows any column. |
+
+### TreeExplainer.values
+
+```python
+values(X: object, num_threads: int = 0) -> object
+```
+
+Rows x columns, in the units of the model's output: the value for a regressor, the log-odds for boosting with two classes. With several outputs (one per class: forests and boosting with three or more classes) rows x columns x classes. In every row they add up to the prediction minus base.
+
+## Tuner
+
+```python
+Tuner(space: object, maximize: bool = False, first: int = 10, candidates: int = 24, good: float = 0.15, narrowest: float = 0.03, seed: int = 0) -> None
+```
+
+Finds good settings of anything that is slow to try, in few trials: it learns from the trials so far where good ones lie (tree-structured Parzen estimator).
+space: a dict of names, each with ml.uniform, ml.loguniform, ml.randint or a list of values. Loop: params = tuner.ask(); tuner.tell(params, value). Several may be asked
+before they are told; they keep apart. Lower is better, unless maximize. A trial that failed: value NaN. first: trials at random before it learns.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `best` |  | (params, value) of the best trial so far; None before the first. |
+| `history` |  | All trials that were told: a list of (params, value). |
+
+### Tuner.ask
+
+```python
+ask() -> dict
+```
+
+What to try next: a dict.
+
+### Tuner.tell
+
+```python
+tell(params: object, value: float) -> None
+```
+
+What came out. The params may also come from elsewhere: an earlier search, a guess of yours.
+
 ## UMAP
 
 ```python
@@ -2053,6 +2350,53 @@ transform(X: object, n_epochs: object | None = None) -> object
 ```
 
 New rows placed among the training rows' map (that map stays fixed).
+
+## VectorIndex
+
+```python
+VectorIndex(metric: str = 'cosine', links: int = 32, effort: int = 96, seed: int = 0) -> None
+```
+
+The nearest of many vectors (embeddings of texts, pictures, products) without comparing with all of them.
+metric: 'cosine', 'euclidean' or 'dot' (the largest dot product). links: per row; more finds more and takes more memory (6 bytes each).
+effort: how many near rows are kept in mind while a row goes in; more finds more and takes longer to build.
+The index is the same on any number of threads.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `columns` | `int` |  |
+
+### VectorIndex.add
+
+```python
+add(X: object, threads: int = 0) -> object
+```
+
+Puts in more rows; they are numbered in the order they come. Returns the index.
+
+### VectorIndex.load
+
+```python
+load(path: str) -> fosvirta.ml.VectorIndex
+```
+
+### VectorIndex.save
+
+```python
+save(path: str) -> None
+```
+
+### VectorIndex.search
+
+```python
+search(queries: object, count: int = 10, effort: int = 64, among: object | None = None, threads: int = 0) -> tuple
+```
+
+(scores, rows) of the `count` nearest rows for one vector or for each row of a table, the best first; row -1: there are no more.
+scores: cosine or dot product (larger is nearer), or distance. effort: near rows kept in mind; more finds more and takes longer.
+among: booleans, one per row of the index: search only among these.
 
 ## Winsorizer
 
@@ -2139,6 +2483,14 @@ classification_report(y_true: object, y_pred: object, digits: int = 2) -> str
 ```
 
 A text report of precision, recall and F1 for each class.
+
+## conformal_limit
+
+```python
+conformal_limit(scores: object, miss: float = 0.1, weights: object | None = None, test_weight: float = 1.0, groups: object | None = None) -> object
+```
+
+The size of error that a new row does not pass with probability 1 - miss, whatever the model: scores are its errors on rows it was not trained on, for example abs(y - prediction), or the error divided by a guess of its size; prediction -+ limit then holds the truth that often. groups (0, 1, ...): one limit per group, and the promise holds in each. weights: how likely each row is where the limit will be used, against where the scores were collected (test_weight: that of the new row). Infinite when there are too few scores for the promise.
 
 ## confusion_matrix
 
@@ -2322,7 +2674,7 @@ Square root of the mean squared error.
 search(objective: object, space: object, method: str = 'random', n_iter: int = 20, budget: object | None = None, factor: float = 3.0, maximize: bool = True, seed: int = 0, n_jobs: int = 1) -> object
 ```
 
-Hyperparameter search for anything you can score: objective(params) -> score (for method='halving': objective(params, budget), the budget being epochs, training steps, rows, ...). space: a dict of value lists (every combination for method='grid') or distributions (fosvirta.ml.uniform, loguniform, randint, scipy.stats; n_iter random settings). halving: budget=(min, max) or max; each round keeps the best 1/factor. maximize=False for losses. n_jobs > 1 runs objectives on several threads (-1: all cores; for objectives that release the GIL, like fosvirta training). Returns best_params, best_score and results (one dict per evaluation).
+Hyperparameter search for anything you can score: objective(params) -> score (for method='halving': objective(params, budget), the budget being epochs, training steps, rows, ...). space: a dict of value lists (every combination for method='grid') or distributions (fosvirta.ml.uniform, loguniform, randint, scipy.stats; n_iter random settings). learn: n_iter settings, each chosen by what the ones before it gave (ml.Tuner). halving: budget=(min, max) or max; each round keeps the best 1/factor. maximize=False for losses. n_jobs > 1 runs objectives on several threads (-1: all cores; for objectives that release the GIL, like fosvirta training). Returns best_params, best_score and results (one dict per evaluation).
 
 ## silhouette_score
 

@@ -28,10 +28,13 @@ print("ROC AUC ", ml.roc_auc_score(y_test, proba))
 | Trees and ensembles | `DecisionTreeClassifier`, `DecisionTreeRegressor`, `RandomForestClassifier`, `RandomForestRegressor`, `HistGradientBoostingClassifier`, `HistGradientBoostingRegressor` |
 | Neighbours | `KNeighborsClassifier`, `KNeighborsRegressor` |
 | Naive Bayes and discriminant analysis | `GaussianNB`, `MultinomialNB`, `BernoulliNB`, `LinearDiscriminantAnalysis` |
-| Clustering | `KMeans`, `DBSCAN`, `AgglomerativeClustering`, `GaussianMixture` |
+| Clustering | `KMeans`, `DBSCAN`, `HDBSCAN`, `AgglomerativeClustering`, `GaussianMixture` |
 | Outlier detection | `IsolationForest`, `LocalOutlierFactor` |
 | Decomposition and embeddings | `PCA`, `TSNE`, `UMAP` (see [PCA, t-SNE and UMAP](embeddings.md)) |
-| Preprocessing | `StandardScaler`, `MinMaxScaler`, `MaxAbsScaler`, `RobustScaler`, `PolynomialFeatures` |
+| Whole time series | `MiniRocket` with `RidgeClassifierCV` or `RidgeCV` |
+| The nearest of many vectors | `VectorIndex` |
+| How sure is it | `ConformalSets`, `conformal_limit`, `AdaptiveLimit` |
+| Preprocessing | `TargetEncoder`, `StandardScaler`, `MinMaxScaler`, `MaxAbsScaler`, `RobustScaler`, `PolynomialFeatures` |
 | Outliers and skew in features | `Winsorizer`, `AdaptiveWinsorizer`, `OutlierHandler`, `AdaptiveSkewnessHandler` |
 
 Each estimator's options are listed in the [API reference](../api/ml.md).
@@ -113,6 +116,23 @@ poly = ml.PolynomialFeatures(degree=2, include_bias=False)
 print(poly.fit_transform(X[:5, :3]).shape)          # 3 features -> 9
 ```
 
+### Categories with many values
+
+A column of cities or part numbers has thousands of values, too many for a column each. `TargetEncoder` replaces each value by the mean of the target
+there, drawn towards the overall mean when there are few rows. In `fit_transform` no row sees its own target: otherwise the column would give the answer away.
+
+```python
+cities = np.array([f"city {i}" for i in range(500)])
+effect = rng.normal(size=500)
+where = rng.integers(0, 500, 20_000)
+price = effect[where] + rng.normal(size=20_000)
+encoder = ml.TargetEncoder(seed=0)
+column = encoder.fit_transform(cities[where].reshape(-1, 1), price)
+print("correlation with the price", np.corrcoef(column[:, 0], price)[0, 1].round(3), "; new city:", encoder.transform([["somewhere"]]).round(3))
+```
+
+The values are those of scikit-learn's `TargetEncoder`; 200,000 rows with 3,000 texts take 12 ms against 145 ms.
+
 ## Cross-validation
 
 `cross_val_score` and `cross_val_predict` take the estimator as a **class or a function that makes a new one**, because
@@ -154,6 +174,23 @@ The cross-validation and search functions also accept scikit-learn estimators (e
 the candidate's settings). The other direction does not work yet: fosvirta estimators have no `get_params`, so
 scikit-learn's own `cross_val_score` and searches cannot use them.
 
+### Fewer trials: learn from the ones before
+
+Random search forgets what it has seen. `method="learn"` looks at the trials so far and asks for settings near the good ones and away from the bad:
+
+```python
+def score(p):                                                        # stands for a training run
+    return -(np.log10(p["rate"]) + 3) ** 2 - ((p["depth"] - 6) / 4) ** 2 - (0 if p["kind"] == "b" else 0.5)
+
+space = {"rate": ml.loguniform(1e-6, 1), "depth": ml.randint(1, 13), "kind": ["a", "b", "c"]}
+for method in ("random", "learn"):
+    found = ml.search(score, space, method=method, n_iter=50, seed=0)
+    print(method, round(found.best_score, 3), found.best_params)
+```
+
+With `ml.Tuner(space)` you keep the loop in your own hands: `p = tuner.ask()`, try it, `tuner.tell(p, value)`. Several may be asked before they are told, trials from
+elsewhere may be told too, and NaN means that one failed. It is a tree-structured Parzen estimator over all parameters together.
+
 ## Metrics
 
 | Classification | Regression | Clustering and other |
@@ -178,6 +215,19 @@ for i in np.argsort(imp.importances_mean)[::-1][:4]:
 
 Tree models also have `feature_importances_`.
 
+### Why did the model say that?
+
+`TreeExplainer` splits each prediction of a tree model into what every column contributed (Shapley values): together with the base they add up to the model's output.
+
+```python
+gain = ml.HistGradientBoostingRegressor(max_iter=100, seed=0).fit(X_train, X_train[:, 0] - 2 * X_train[:, 1] * X_train[:, 2])
+why = ml.TreeExplainer(gain, X_train[:200])                          # against these rows as the ordinary case
+parts = why.values(X_test[:5])
+print("columns 0 to 2 of the first row:", parts[0, :3].round(2), "; sum + base", round(float(parts[0].sum() + why.base), 3), "= prediction", gain.predict(X_test[:1]).round(3))
+```
+
+The values are exact, and the same as those of the `shap` package; 20,000 rows through 100 trees take 0.07 s against 7 s.
+
 ## Regression
 
 ```python
@@ -200,6 +250,17 @@ print("DBSCAN clusters:", db.n_clusters_, " silhouette:", round(ml.silhouette_sc
 print("mixture weights:", gm.weights_.round(3))
 ```
 
+`DBSCAN` needs a distance, and one distance does not fit dense and thin clusters at once. `HDBSCAN` needs only the smallest size a cluster may have. Points that
+belong nowhere get the label -1:
+
+```python
+heap, cloud = rng.normal(0, 0.1, (1000, 2)), rng.normal(5, 1.5, (1000, 2))
+found = ml.HDBSCAN(min_cluster_size=100, min_samples=10).fit(np.concatenate([heap, cloud, rng.uniform(-10, 12, (300, 2))]))
+print(found.n_clusters_, "clusters;", int((found.labels_ == -1).sum()), "points of noise; surest member", found.probabilities_.max())
+```
+
+200,000 points in two columns take 0.16 s.
+
 ## Outlier detection
 
 ```python
@@ -209,6 +270,73 @@ iso = ml.IsolationForest(contamination=0.01, seed=0).fit(normal)     # expect ab
 print("flagged among odd rows:   ", (iso.predict(odd) == -1).mean())
 print("flagged among normal rows:", (iso.predict(normal) == -1).mean().round(3))
 ```
+
+## The nearest of many vectors
+
+Embeddings turn texts, pictures or products into vectors, and similar things lie close together. `VectorIndex` finds the closest ones without comparing with all of them:
+
+```python
+rng = np.random.default_rng(0)
+vectors = (rng.normal(size=(200, 64))[rng.integers(0, 200, 50_000)] + 0.4 * rng.normal(size=(50_000, 64))).astype(np.float32)
+index = ml.VectorIndex(metric="cosine")
+index.add(vectors[:40_000])
+index.add(vectors[40_000:])                                          # more rows at any time
+likeness, rows = index.search(vectors[7], count=3)
+print(rows, likeness.round(3))
+
+fresh = rng.random(50_000) < 0.3                                     # e.g. only what is in stock
+likeness, rows = index.search(vectors[:100], count=10, among=fresh)
+print(rows.shape, fresh[rows].all())
+```
+
+`metric` can also be `'euclidean'` or `'dot'`. The answer is not guaranteed to be complete: `effort` (64) says how thoroughly to look. With `'dot'` take 128 or more, because it misses more at the same effort. `save` and `load` keep
+the index in a file.
+
+| 100,000 rows of 128 numbers, ten nearest | `VectorIndex` | faiss (HNSW, same links and effort) |
+|---|---|---|
+| Building | 2.1 s | 2.3 s |
+| `effort=16`: found, time per question | 99.8%, 6.7 µs | 98.4%, 3.9 µs |
+| `effort=64` | 100.0%, 8.3 µs | 100.0%, 8.7 µs |
+
+Comparing with every row takes 1.1 ms a question in NumPy. Small sets, and filters that leave few rows, are compared exactly. Rows of 256 numbers or more are also kept as bytes, which find
+the way faster; the last comparison is always exact.
+
+## How sure is a prediction?
+
+A model gives one number, or probabilities that are often too sure of themselves. Conformal prediction adds a promise: the truth lies in the range, or in the set of classes, in
+nine of ten cases (or whatever share you ask for), whatever the model is. It needs some rows that the model was not trained on.
+
+```python
+target = X[:, 0] + 0.5 * rng.normal(size=len(X))
+model_r = ml.HistGradientBoostingRegressor(max_iter=50, seed=0).fit(X[:10_000], target[:10_000])
+off = np.abs(target[10_000:15_000] - model_r.predict(X[10_000:15_000]))  # errors on rows it has not seen
+limit = ml.conformal_limit(off, miss=0.1)
+new = np.abs(target[15_000:] - model_r.predict(X[15_000:]))
+print("range: prediction +-", round(limit, 2), "; it holds in", round(float((new <= limit).mean()), 3), "of new cases")
+```
+
+- `conformal_limit(..., groups=)` gives each group its own limit, so that it holds for the hard cases too.
+- `ConformalSets(miss=0.1).fit(proba, y)` turns class probabilities into sets of classes that contain the right one.
+- `AdaptiveLimit` follows a stream whose errors change with time: `limit` before each value, `update(score)` after it.
+
+The promise is for new cases that come from the same source as the held-out rows. When the world changes, use `AdaptiveLimit`.
+
+## Sorting time series
+
+Which machine is about to fail, which gesture was made? `MiniRocket` turns every series into 9,996 numbers (how often certain small patterns fit), and a ridge classifier learns
+the classes from these. It is among the most accurate methods and takes seconds where others take hours.
+
+```python
+t = np.linspace(0, 1, 300)
+kind = rng.integers(0, 3, 400)
+waves = np.sin(2 * np.pi * (5 + 2 * kind[:, None]) * (t + rng.random((400, 1)))) + rng.normal(0, 1, (400, 300))
+rocket = ml.MiniRocket(seed=0)
+classes = ml.RidgeClassifierCV().fit(rocket.fit_transform(waves[:200]), kind[:200])
+print("right:", (classes.predict(rocket.transform(waves[200:])) == kind[200:]).mean())
+```
+
+A series of 500 values takes 0.05 ms. Several channels go in as (series, channels, length). `RidgeCV` and `RidgeClassifierCV` choose the strength of the penalty by leaving out each row in turn, without
+fitting again. More for series: [Time series](series.md).
 
 ## Saving and loading
 

@@ -56,13 +56,25 @@ print("training accuracy:", fv.ml.accuracy_score(y, model.predict(X)))
 
     ---
 
-    Linear models, trees, boosting, clustering, preprocessing, search and metrics, with a scikit-learn-style API.
+    Linear models, trees, boosting, clustering, preprocessing, search and metrics, with a scikit-learn-style API; why a model says something, how sure it is, and the nearest of many vectors.
 
 -   :material-scatter-plot: **[PCA, t-SNE and UMAP](guide/embeddings.md)**
 
     ---
 
     Maps of high-dimensional data, and PCA for data that does not fit in memory.
+
+-   :material-chart-timeline-variant: **[Time series](guide/series.md)**
+
+    ---
+
+    Forecasts with ranges, what repeats and what never happened before, changes, and series that are alike.
+
+-   :material-text-search: **[Text](guide/text.md)**
+
+    ---
+
+    Search by words in many texts, and texts that are nearly the same.
 
 -   :material-brain: **[Neural networks](guide/nn.md)**
 
@@ -92,19 +104,31 @@ print("training accuracy:", fv.ml.accuracy_score(y, model.predict(X)))
 
     ---
 
-    Kalman filter banks for one target or 100,000: unknown motion, waves, turns, missing and wrong measurements.
+    Kalman filter banks for one target or 100,000: unknown motion, waves, turns, missing and wrong measurements; and objects in pictures that keep their number.
+
+-   :material-compass: **[Navigation without GPS](guide/navigation.md)**
+
+    ---
+
+    Altimeter and height map, optical flow, visual-inertial odometry, picture maps and laser scans, put together in one filter; and where to land.
+
+-   :material-orbit: **[Space](guide/space.md)**
+
+    ---
+
+    Gravity and air of other worlds, orbits and transfers, meeting another craft, asteroids, and soft landings.
 
 -   :material-camera: **[Camera pictures](guide/image.md)**
 
     ---
 
-    Water and dirt on the lens for training data, and a sharpness measure that notices a dirty lens in use.
+    Water and dirt on the lens for training data, a sharpness measure that notices a dirty lens in use, and points followed from picture to picture.
 
 -   :material-radar: **[Simulation and control](guide/sim.md)**
 
     ---
 
-    LiDAR ray casting for thousands of agents, maps, route planners, collision avoidance, and planned searches for lost targets.
+    LiDAR ray casting for thousands of agents, maps, route planners, collision avoidance, planned searches for lost targets, wheels on soft ground, weather in laser scans, and avalanches.
 
 -   :material-database-arrow-down: **[Offline learning and imitation](guide/offline.md)**
 

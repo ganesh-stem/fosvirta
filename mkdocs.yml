@@ -72,6 +72,8 @@ nav:
       - Machine learning:
           - Machine learning: guide/ml.md
           - PCA, t-SNE and UMAP: guide/embeddings.md
+          - Time series: guide/series.md
+          - "Text: search and duplicates": guide/text.md
           - Neural networks: guide/nn.md
           - GPU: guide/gpu.md
           - Live dashboard: guide/dashboard.md
@@ -79,11 +81,13 @@ nav:
           - Reinforcement learning: guide/rl.md
           - Offline learning and imitation: guide/offline.md
           - Tracking moving targets: guide/tracking.md
+          - Navigation without GPS: guide/navigation.md
           - Anomaly detection: guide/anomaly.md
           - "Faults: find, name and make them": guide/faults.md
           - Camera pictures and dirty lenses: guide/image.md
           - Simulation and control: guide/sim.md
           - Air and flight: guide/air.md
+          - "Space: orbits, other worlds, landing": guide/space.md
           - Underwater: guide/underwater.md
           - Planning and control: guide/planning.md
           - 3D scans and change detection: guide/scans.md
@@ -100,6 +104,10 @@ nav:
       - fosvirta.anomaly: api/anomaly.md
       - fosvirta.track: api/track.md
       - fosvirta.image: api/image.md
+      - fosvirta.nav: api/nav.md
+      - fosvirta.space: api/space.md
+      - fosvirta.series: api/series.md
+      - fosvirta.text: api/text.md
       - fosvirta.sim: api/sim.md
       - fosvirta.control: api/control.md
       - fosvirta.deploy: api/deploy.md

@@ -316,6 +316,43 @@ print(res["status"], res["x"].round(3))
 Planners for a whole route live in `fosvirta.sim`: `plan_path` with `planner="rrt_star"`, `"fmt_star"` or `"bit_star"`
 (see [Simulation and control](sim.md)).
 
+## Many robots on one grid
+
+Fifty robots in a warehouse each know their shortest way, and still they block each other. `sim.plan_fleet` finds ways for all of them on which nobody ever runs into anybody: at each step every robot goes to a neighbouring
+cell or waits, two never share a cell and never swap places.
+
+```python
+shelves = np.zeros((30, 50), np.uint8)
+for row in range(3, 27, 3):
+    shelves[row:row + 2, 4:22] = shelves[row:row + 2, 26:46] = 1
+grid = fv.sim.Grid(shelves)
+rng = np.random.default_rng(0)
+free = np.argwhere(shelves == 0)[:, ::-1]                                       # x, y
+starts, goals = free[rng.permutation(len(free))[:150]], free[rng.permutation(len(free))[:150]]
+plan = fv.sim.plan_fleet(grid, starts, goals)
+print("150 robots,", plan["steps"], "steps; together", round(plan["cost"] / plan["least"], 2), "times the ways they would have alone;", plan["cells"].shape)
+```
+
+First a plan is found quickly (LaCAM), then every robot's way is made shorter around the others'. If it says `impossible`, there is no plan at all. When goals change all the time, use `Fleet`, which takes one
+step at a time:
+
+```python
+fleet, todo, done = fv.sim.Fleet(grid, starts), goals.copy(), 0
+for _ in range(300):
+    there = (fleet.step(todo) == todo).all(axis=1)
+    done += int(there.sum())
+    todo[there] = free[rng.integers(0, len(free), there.sum())]                 # the next errand
+print(done, "errands in 300 steps")
+```
+
+| Robots | Grid | First plan | Made shorter |
+|---|---|---|---|
+| 100 | 32 × 32, 20% walls | 1 ms, 1.46 times the ways alone | 6 ms, 1.26 times |
+| 400 | 32 × 32, 20% walls | 12 ms, 3.5 times | 0.1 s, 3.3 times |
+| 1000 | 128 × 128, 10% walls | 65 ms, 1.40 times | about a second, 1.30 times |
+
+Above about three quarters full a grid becomes a sliding puzzle, and the search may give up.
+
 ## Trajectory optimisers: smooth paths from rough ones
 
 Between the path planners and the high-rate controllers sit optimisers that turn a rough route into a smooth, collision-free

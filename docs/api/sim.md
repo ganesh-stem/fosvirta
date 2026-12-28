@@ -8,6 +8,7 @@ from fosvirta import sim
 
 | name | summary |
 |---|---|
+| [`Avalanche`](#avalanche) | Snow (or debris, or sand) that flows down a slope: how fast, how deep, how hard it hits, how far it runs. |
 | [`BoxWorld`](#boxworld) | A 3D world of axis-aligned boxes (rows of x0, y0, z0, x1, y1, z1) with a bounding-volume hierarchy: range sensors, sphere collisions and clearances for many... |
 | [`DispersiveWater`](#dispersivewater) | Linear water waves with the true dispersion relation on an n x n periodic heightfield (Jeschke and Wojtan 2023; the exponential integrator of eWave): flow... |
 | [`Dryden`](#dryden) | Dryden gusts (MIL-F-8785C / MIL-HDBK-1797 spectra) as filtered noise along a flight: step() at the vehicle's height and airspeed gives the gust (along the... |
@@ -15,14 +16,17 @@ from fosvirta import sim
 | [`Effect`](#effect) | What a fault does to some channels of a port. |
 | [`Fault`](#fault) | A fault: one Effect or several that come together. |
 | [`FaultInjector`](#faultinjector) | Breaks the sensors and actuators of simulated machines on purpose, in many runs at once: to train and test fault detection (fosvirta.anomaly.FaultDetector)... |
+| [`Fleet`](#fleet) | Many robots on one Grid, one step at a time, for goals that keep changing: they never share a cell and never swap places. |
 | [`Fno2d`](#fno2d) | Fourier neural operator (Li et al. |
 | [`Grid`](#grid) | An occupancy map: Grid(array of shape (height, width), nonzero = solid) or Grid(width, height). |
 | [`Hos`](#hos) | Nonlinear water waves by the high-order spectral method (West et al. |
 | [`M3C2Result`](#m3c2result) | M3C2 distances at the core points with levels of detection (see fosvirta.sim.m3c2). |
 | [`MichellWake`](#michellwake) | The steady wake of a thin hull on deep water by Michell's thin-ship theory (1898; Newman, Marine Hydrodynamics, 6.20): a sum of plane waves over the Kelvin... |
 | [`OceanTiles`](#oceantiles) | The sea of `Sea` (JONSWAP with the TMA depth factor, cos-2s spreading, dispersion with surface tension and depth) by Fourier synthesis on periodic tiles... |
+| [`Rovers`](#rovers) | n rovers on soft ground at once; every wheel sinks, slips and pushes by its own load, speed and steering angle. |
 | [`Sea`](#sea) | A wind sea as a sum of plane waves from a fetch-limited JONSWAP spectrum (Hasselmann et al. |
 | [`SearchMap`](#searchmap) | Where a lost or moving target probably is: a weighted particle cloud (Bayesian search, as SAROPS), 2D or 3D. |
+| [`SoftWheel`](#softwheel) | A wheel on soft ground: how deep it sinks and how hard it pulls, by its load, its slip and its angle of drift (Wong and Reece 1967; sideways: Ishigami et al. |
 | [`SoundSpeedProfile`](#soundspeedprofile) | Sound speed against depth through given points by a natural cubic spline (held constant outside them). |
 | [`StripHull`](#striphull) | Stations and offsets of a hull symmetric about its centre plane. |
 | [`StripShip`](#stripship) | Ordinary strip theory for heave and pitch: the sectional added mass and damping of every station are computed (panel method) over a table of frequencies,... |
@@ -30,6 +34,7 @@ from fosvirta import sim
 | [`VoxelMap`](#voxelmap) | A sparse 3D occupancy map from range scans (LiDAR, depth cameras) that keeps out false hits and moving objects: min_intensity drops faint echoes (snow,... |
 | [`Water`](#water) | Shallow-water flow with dispersive surface waves on it (Jeschke and Wojtan 2023) on an n x n periodic grid. |
 | [`WaveParticles`](#waveparticles) | Wave particles (Yuksel, House and Keyser 2007): the water surface as particles that each carry a raised-cosine bump of height (and the matching horizontal... |
+| [`Weather`](#weather) | What rain, snow or fog does to a laser scanner: a drop close by can answer louder than the wall behind it, and the air swallows light, so that far or dark... |
 | [`airy_omega`](#airy_omega) | The Airy dispersion relation omega = sqrt(g k tanh(k depth)) at wavenumbers k (rad/m). |
 | [`airy_phase_speed`](#airy_phase_speed) | Phase speed of waves of this wavelength (m/s). |
 | [`apply_transform`](#apply_transform) | Points moved by a 4x4 rigid transform. |
@@ -72,6 +77,7 @@ from fosvirta import sim
 | [`overlapping_pairs`](#overlapping_pairs) | Pairs (i, j), i &lt; j, of discs that overlap (one radius, or one per point): an (m, 2) array, sorted. |
 | [`parametric_growth_rate`](#parametric_growth_rate) | Growth rate (1/s, negative: decays) of the linear roll with h = h0 cos(W t): the largest Floquet exponent. |
 | [`path_valid`](#path_valid) | Whether a whole path is collision-free for a robot of `radius`. |
+| [`plan_fleet`](#plan_fleet) | Ways for many robots on one Grid that never run into each other: at every step each goes to one of the four neighbouring cells or stays; two never share a... |
 | [`plan_path`](#plan_path) | A collision-free path for a robot of `radius` from start to goal within the bounds lo / hi. |
 | [`plan_pickups`](#plan_pickups) | The best order to collect moving targets (2D or 3D): each leg intercepts the target at full speed; a tour's value is the sum of value \* exp(-arrival / tau)... |
 | [`points_along`](#points_along) | Points `step` apart along the path through these corners (rows of (x, y)), its first and last one too. |
@@ -88,6 +94,7 @@ from fosvirta import sim
 | [`shear_mean`](#shear_mean) | Mean of shear_left from the surface down to the draft of an item (m): the share of the surface drift its water carries. |
 | [`shortcut_path`](#shortcut_path) | Shortcut a path: join random pairs of its points directly when the edge is free. |
 | [`simulate_roll`](#simulate_roll) | Roll angle and rate over the times t: phi'' + 2 zeta w0 phi' + c2 \|phi'\| phi' + w0^2 (1 + h(t)) g(phi) = w0^2 moment(t), h the relative change of the... |
+| [`soil`](#soil) | What the ground is like: 'sand', 'loam', 'snow' or 'moon', as a dict to change and hand to SoftWheel. |
 | [`stokes_drift`](#stokes_drift) | Stokes drift speed (m/s, along the wind) at depths (m below the surface) under the JONSWAP sea of a wind and fetch: (2/g) int w^3 S(w) exp(-2 k z) dw over... |
 | [`sweep_pattern`](#sweep_pattern) | Parallel tracks, at most `spacing` apart, over a rectangle round the origin: the ends of the tracks, as rows of (x, y). |
 | [`thorp_absorption`](#thorp_absorption) | Absorption of sound in sea water, dB per km, by Thorp's formula (frequency in kHz). |
@@ -104,6 +111,45 @@ from fosvirta import sim
 | [`wavenumber`](#wavenumber) | Wavenumber k (rad/m) of angular frequency omega from w^2 = (g k + sigma/rho k^3) tanh(k depth); depth defaults to deep water. |
 | [`welch_psd`](#welch_psd) | Welch power spectral density of a record sampled every dt seconds: (omega in rad/s, density per rad/s), one-sided, so that its integral is the variance. |
 | [`wind_share`](#wind_share) | The wind's share alpha in the drift (1 - alpha) v_water + alpha v_wind of an item with buoyancy ratio delta (Eq. |
+
+## Avalanche
+
+```python
+Avalanche(heights: object, cell: float, mu: float = 0.2, xi: float = 2000.0, density: float = 300.0, gravity: float = 9.81, stop: float = 0.05, least: float = 0.01, threads: int = 0) -> None
+```
+
+Snow (or debris, or sand) that flows down a slope: how fast, how deep, how hard it hits, how far it runs. heights: rows x cols, `cell` m apart. mu: dry friction, it
+stops where the slope is flatter than atan(mu) (snow: 0.15 to 0.4); xi: turbulent friction in m/s^2, larger is faster (1000 to 3000). density: kg/m^3 of what flows.
+It counts as stopped when `stop` of its largest momentum is left. Voellmy's friction in a depth-averaged flow (Christen, Kowalski and Bartelt 2010).
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `depth` |  | m, now. |
+| `moving` | `bool` |  |
+| `speed` |  | m/s, now. |
+| `time` | `float` |  |
+| `top_depth` |  | m: the largest so far, everywhere. |
+| `top_pressure` |  | Pa: density times speed squared, the largest so far (30 kPa breaks a wooden house, 100 kPa uproots old trees). |
+| `top_speed` | `object` |  |
+| `volume` |  | m^3. |
+
+### Avalanche.release
+
+```python
+release(depth: object) -> None
+```
+
+Adds snow this deep (m, across the slope), at rest.
+
+### Avalanche.run
+
+```python
+run(seconds: float = 600.0) -> float
+```
+
+Lets it flow for so long, or until it has stopped -> the seconds that passed.
 
 ## BoxWorld
 
@@ -363,6 +409,28 @@ step() -> None
 ```
 
 dt seconds pass: faults begin, grow and end.
+
+## Fleet
+
+```python
+Fleet(grid: fosvirta.sim.Grid, cells: object, seed: int = 0, threads: int = 0) -> None
+```
+
+Many robots on one Grid, one step at a time, for goals that keep changing: they never share a cell and never swap places. cells: rows of (x, y) where they start.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `cells` | `object` |  |
+
+### Fleet.step
+
+```python
+step(goals: object) -> object
+```
+
+One step towards the goals (rows of x, y; several robots may have the same). Returns the new cells.
 
 ## Fno2d
 
@@ -633,6 +701,50 @@ update(t: float) -> None
 
 Evaluate every tile at time t (three inverse FFTs per tile).
 
+## Rovers
+
+```python
+Rovers(n: int, wheel: fosvirta.sim.SoftWheel, mass: float = 180.0, gravity: float = 1.62, height: float = 0.5, wheels: object | None = None, dt: float = 0.02, wheel_time: float = 0.2, max_torque: float | None = None, inertia: float | None = None, heights: object | None = None, cell: float = 1.0, origin: object = (0.0, 0.0), threads: int = 0) -> None
+```
+
+n rovers on soft ground at once; every wheel sinks, slips and pushes by its own load, speed and steering angle. wheel: a SoftWheel. wheels: rows of
+x, y (m, forwards and to the left of the centre of mass). heights: a map (rows x cols, `cell` m apart, sample [0, 0] at `origin`); None: level.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `energy` |  | n: J that the wheels have used since place(). |
+| `sink` |  | n x wheels: m. |
+| `slip` |  | n x wheels: 0 rolls, 1 spins on the spot, more: it slides back while it spins. |
+| `spin` |  | n x wheels: rad/s. |
+| `state` |  | n x 9: x, y, z, heading, pitch, roll, speed forwards, speed to the left, turning rate. |
+| `torque` |  | n x wheels: N m. |
+
+### Rovers.aim
+
+```python
+aim(speed: object, rate: object = 0.0) -> tuple
+```
+
+What the wheels must do for a speed forwards (m/s) and a turning rate (rad/s), all rolling round one point: (turning, steering), n x wheels each.
+
+### Rovers.place
+
+```python
+place(x: object, y: object, heading: object = 0.0, which: object | None = None) -> None
+```
+
+Puts all rovers (or those numbered in `which`) somewhere, at rest.
+
+### Rovers.step
+
+```python
+step(turning: object, steering: object | None = None, steps: int = 1) -> None
+```
+
+turning: the wanted rad/s of each wheel (n x wheels, or fewer to repeat), steering: rad. Moves all by steps \* dt.
+
 ## Sea
 
 ```python
@@ -855,6 +967,41 @@ try_looks(points: object, start: object | None = None, speed: float | None = Non
 ```
 
 What looking from these points in this order is worth (a search_pattern, say): a dict like plan_looks'. The map itself is not changed.
+
+## SoftWheel
+
+```python
+SoftWheel(soil: object, radius: float, width: float, most: float, bite: float = 0.0) -> None
+```
+
+A wheel on soft ground: how deep it sinks and how hard it pulls, by its load, its slip and its angle of drift (Wong and Reece 1967; sideways:
+Ishigami et al. 2007). soil: a name or a dict (see sim.soil). radius, width, bite (height of the cleats): m. most: the largest load that will
+come (N); a table is made up to it.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `most` | `float` |  |
+| `radius` | `float` |  |
+| `width` | `float` | Width in cells. |
+
+### SoftWheel.exact
+
+```python
+exact(load: object, slip: object, drift: object = 0.0) -> dict
+```
+
+As force, by integrating over the wheel instead of from the table: slower, for looking closely.
+
+### SoftWheel.force
+
+```python
+force(load: object, slip: object, drift: object = 0.0) -> dict
+```
+
+Numbers or arrays -> dict: pull (N forwards, what is left after the soil's resistance), side (N to the left), torque (N m), sink (m).
+slip: 1 - speed / (radius \* turning speed): 0 rolls, 1 spins on the spot, -1 is locked. drift: rad from where the wheel points to where it goes.
 
 ## SoundSpeedProfile
 
@@ -1234,6 +1381,47 @@ Advance by dt (exact: the result does not depend on how the time is split).
 volume_of_amplitude(amplitude: float) -> float
 ```
 
+## Weather
+
+```python
+Weather(kind: str = 'rain', rate: float = 10.0, visibility: float = 100.0, max_range: float = 100.0, beam_start: float = 0.01, beam_width: float = 0.003, reference: float = 0.9, blind: float = 0.9, reflects: float | None = None, noise: float = 0.0, pulse: float = 1.5, seed: int = 0, threads: int = 0) -> None
+```
+
+What rain, snow or fog does to a laser scanner: a drop close by can answer louder than the wall behind it, and the air swallows light, so that far or dark
+things vanish. kind: 'rain', 'snow' (rate: mm of water per hour) or 'fog' (visibility: m). The beam leaves beam_start wide (m) and opens by beam_width (rad);
+in clear air a surface that reflects `reference` is seen to max_range. noise: sd of the range (m) at the limit of what is seen, less for stronger echoes.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `extinction` |  | 1/m: light falls to exp(-extinction \* way). |
+| `seen_to` |  | m: the range at which a surface that reflects `reference` is still seen. |
+| `visibility` |  | m: how far one sees with the eye. |
+
+### Weather.points
+
+```python
+points(points: object, reflectance: object | None = None) -> tuple
+```
+
+The same for a scan of points (rows of x, y, z from the scanner): (points, reflectance, fate, rows); rows: which points of the scan they were.
+
+### Weather.ranges
+
+```python
+ranges(ranges: object, reflectance: object | None = None) -> tuple
+```
+
+Ranges in m (NaN or inf: nothing there) and how much light comes back from what is there (0 to 1, default 0.3) -> (ranges, reflectance, fate) as the scanner reports
+them; fate: 0 the thing itself, 1 a drop, flake or the fog, 2 lost (range NaN). Every call is other weather.
+
+### Weather.reset
+
+```python
+reset(seed: int = 0) -> None
+```
+
 ## airy_omega
 
 ```python
@@ -1575,6 +1763,16 @@ path_valid(world: object, path: object, lo: object, hi: object, radius: float = 
 
 Whether a whole path is collision-free for a robot of `radius`.
 
+## plan_fleet
+
+```python
+plan_fleet(grid: fosvirta.sim.Grid, starts: object, goals: object, most: int = 200000, rounds: int = 10, seed: int = 0, threads: int = 0) -> dict
+```
+
+Ways for many robots on one Grid that never run into each other: at every step each goes to one of the four neighbouring cells or stays; two never share a cell and never swap places.
+Returns a dict: found, cells ((steps + 1, robots, 2): x, y), steps, cost (the steps until each rests at its goal, summed), least (the same if each were alone: no plan costs less),
+impossible (not found because there is no way at all). most: arrangements the search looks at before it gives up. rounds: how often the ways are made shorter afterwards, at most.
+
 ## plan_path
 
 ```python
@@ -1702,6 +1900,16 @@ simulate_roll(t: object, h: object | None = None, moment: object | None = None, 
 ```
 
 Roll angle and rate over the times t: phi'' + 2 zeta w0 phi' + c2 |phi'| phi' + w0^2 (1 + h(t)) g(phi) = w0^2 moment(t), h the relative change of the restoring arm with the waves (parametric roll), g(phi) = phi or, with a vanishing angle, phi - phi^3 / phi_v^2.
+
+## soil
+
+```python
+soil(name: str) -> dict
+```
+
+What the ground is like: 'sand', 'loam', 'snow' or 'moon', as a dict to change and hand to SoftWheel. n, kc, kphi: the pressure p = (kc / width + kphi)
+depth\*\*n that carries a load (Bekker); cohesion (Pa), friction (rad) and shear (m): how hard it can be pushed, and how far it moves until then;
+dig: a slipping wheel digs itself in, n grows by dig times the slip.
 
 ## stokes_drift
 

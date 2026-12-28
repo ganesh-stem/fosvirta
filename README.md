@@ -1,7 +1,7 @@
 # fosvirta
 
 **fosvirta** is a fast analytics and machine-learning engine for Python:
-CSV and SQL, distributed queries, machine learning, neural networks, reinforcement learning, simulation, planning and control (MPPI, iLQR, NMPC), 3D scan comparison and GPU maths.
+CSV and SQL, distributed queries, machine learning, neural networks, reinforcement learning, simulation, navigation without GPS, space flight, planning and control (MPPI, iLQR, NMPC), time series, text search, 3D scan comparison and GPU maths.
 
 ```bash
 pip install fosvirta

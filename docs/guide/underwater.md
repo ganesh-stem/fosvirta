@@ -58,7 +58,7 @@ and environments, not a full wave solution.
 
 ## A vehicle in a current (reinforcement learning)
 
-`fv.rl.AuvInCurrent` is a batched C++ environment. Each episode draws a current (a speed at the surface that falls off with depth,
+`fv.rl.AuvInCurrent` is a batched environment. Each episode draws a current (a speed at the surface that falls off with depth,
 and a direction), a start depth and a goal in the water. The vehicle has six degrees of freedom: Kirchhoff's equations of a body in a
 fluid with added mass, damping linear and quadratic in the velocity through the water (the model form of Fossen's handbook),
 weight and buoyancy with the centre of gravity a little below the centre of buoyancy (so it stays upright), and thrust in

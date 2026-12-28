@@ -528,6 +528,59 @@ that stays near the datum a pattern is just as good.
 
 To follow the target once it is found, see [Tracking](tracking.md).
 
+## Soft ground: wheels that sink
+
+On sand, snow and Moon dust a wheel sinks, slips and digs itself in. `SoftWheel` knows the forces of a wheel on such ground (the formulas of Bekker, Wong and Reece), `Rovers` drives many
+vehicles with such wheels over hills at once.
+
+```python
+wheel = sim.SoftWheel("moon", radius=0.25, width=0.2, most=600, bite=0.01)
+for slip in (0.0, 0.2, 0.6):
+    f = wheel.force(300, slip)
+    print(f"slip {slip:.0%}: pulls {f['pull']:6.1f} N, sinks {1000 * f['sink']:.0f} mm")
+
+slope = np.tile(np.arange(60) * 2.0 * np.tan(np.radians(15)), (60, 1))        # 15 degrees uphill in x
+rover = sim.Rovers(1, wheel, mass=180, gravity=1.62, heights=slope, cell=2.0)
+rover.place(20, 60)
+x0 = float(rover.state[0, 0])
+rover.step(*rover.aim(0.3, 0.0), steps=1000)                                  # 20 s with wheels that turn for 0.3 m/s
+print("it went", round((float(rover.state[0, 0]) - x0) / 20, 2), "m/s; slip", rover.slip[0].mean().round(2))
+```
+
+Soils: `'sand'`, `'loam'`, `'snow'`, `'moon'`, or your own numbers as a dict (`sim.soil(name)` shows them). 20,000 rovers with six wheels take 4 ms a step.
+
+## Rain, snow and fog in the laser scanner
+
+A detector that was trained on clear days sees ghosts in the snow. `Weather` puts rain, snow or fog into clean scans: light gets lost on the way, drops and flakes answer in place of the wall,
+and what is far disappears.
+
+```python
+snow = sim.Weather("snow", rate=3, seed=1, noise=0.02)                        # mm of water an hour
+wall = np.full(100_000, 30.0)                                                 # every beam would meet a wall at 30 m
+ranges, brightness, fate = snow.ranges(wall, 0.5)                             # fate 0: the wall, 1: a flake, 2: nothing came back
+print(f"flakes {np.mean(fate == 1):.0%}, lost {np.mean(fate == 2):.0%}; half of the flakes nearer than", np.median(ranges[fate == 1]).round(1), "m; one sees", round(snow.visibility), "m")
+```
+
+`points` takes a cloud (rows of x, y, z from the scanner) in place of ranges. Which drop answers is drawn from the statistics of all drops in the beam at once, not drop by drop: 200,000 beams take a few
+milliseconds, and the result is the same as with every drop drawn by itself.
+
+## Avalanches
+
+`Avalanche` lets snow slide down any terrain: how far it comes, how fast, and how hard it hits (Voellmy's friction, as used for hazard maps).
+
+```python
+x = np.arange(300) * 5.0
+hill = np.tile(np.where(x < 700, -x * np.tan(np.radians(33)), -700 * np.tan(np.radians(33))), (120, 1))
+slab = np.zeros_like(hill)
+slab[40:80, 15:45] = 1.0                                                      # a metre of snow comes loose
+a = sim.Avalanche(hill, cell=5.0, mu=0.2, xi=2000)
+a.release(slab)
+seconds = a.run()
+print(f"still after {seconds:.0f} s; up to {a.top_speed.max():.0f} m/s and {a.top_pressure.max() / 1000:.0f} kPa; it came", int(x[(a.depth > 0.1).any(0)].max() - 700), "m into the valley")
+```
+
+`mu` and `xi` depend on the snow and the ground and must be fitted to known avalanches before anyone relies on the result.
+
 ## Control
 
 `PID(kp, ki, kd, out_min, out_max)` steers a value to a target. `update(setpoint, measurement, dt)` returns the

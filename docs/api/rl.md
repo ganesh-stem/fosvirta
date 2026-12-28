@@ -20,10 +20,12 @@ from fosvirta import rl
 | [`Icm`](#icm) | Intrinsic Curiosity Module (Pathak et al., ICML 2017): an exploration bonus for transitions the agent cannot yet predict, measured in features learned by an... |
 | [`Impala`](#impala) | IMPALA-style actor-critic with V-trace (Espeholt et al., ICML 2018) for discrete actions: rows may come from several actors and from older policy versions,... |
 | [`Iql`](#iql) | Implicit Q-Learning (Kostrikov et al., ICLR 2022) for continuous actions, from a fixed dataset: add rows, train, act. |
+| [`LevelReplay`](#levelreplay) | Which of many levels (maps, seeds) to practise in: goes back to those with most left to learn and to those not seen for long (prioritized level replay, ICML... |
 | [`Maddpg`](#maddpg) | MADDPG (Lowe et al., NeurIPS 2017): several agents with continuous actions, each with its own actor (from its own observation) and its own centralized... |
 | [`Mappo`](#mappo) | MAPPO (Yu et al., NeurIPS 2022): PPO for a team of agents with discrete actions. |
 | [`Mpo`](#mpo) | MPO (Abdolmaleki et al., ICLR 2018): an off-policy actor-critic for continuous actions. |
 | [`MuZero`](#muzero) | MuZero (Schrittwieser et al., Nature 2020) for discrete actions and one agent: a learned latent model (representation, dynamics, prediction networks)... |
+| [`Pqn`](#pqn) | PQN (Gallici et al., ICLR 2025): Q-learning for discrete actions without a replay memory and without a target network. |
 | [`PyFrameStack`](#pyframestack) | The last k observations of a Python environment (see FrameStack). |
 | [`Qmix`](#qmix) | QMIX (Rashid et al., ICML 2018): cooperative multi-agent learning with discrete actions and one team reward. |
 | [`R2d2`](#r2d2) | R2D2 (Kapturowski et al., ICLR 2019): a DQN whose Q-function is an LSTM, trained from a replay of sequences with their stored hidden state, a burn-in that... |
@@ -32,6 +34,7 @@ from fosvirta import rl
 | [`Trpo`](#trpo) | TRPO (Schulman et al., ICML 2015) with GAE: policy steps as large as possible while the mean KL between the old and the new policy stays below max_kl... |
 | [`VMpo`](#vmpo) | V-MPO (Song et al., ICLR 2020): on-policy maximum a posteriori policy optimisation. |
 | [`VecEnv`](#vecenv) | A batched environment: n_envs environments that step together in one call. |
+| [`WideningConditions`](#wideningconditions) | Conditions to practise in (masses, winds, sensor noise), that spread by themselves as far as the agent still succeeds often enough (DORAEMON, ICLR 2024). |
 | [`WrappedEnv`](#wrappedenv) | A Python environment behind a Shield or a Residual: reset / step like the original, plus action_masks() / action_bias() that Agent.train reads. |
 | [`AuvInCurrent`](#auvincurrent) | A small thruster-driven underwater vehicle must reach a goal through a current: a batched environment. |
 | [`BatchEnv`](#batchenv) | A batched environment written in Python (numpy): reset(indices, seeds) returns the first observations of the listed environments, shape (len(indices),... |
@@ -635,6 +638,35 @@ Gradient steps on random batches of the rows; returns the losses of the last ste
 value(obs: object) -> object
 ```
 
+## LevelReplay
+
+```python
+LevelReplay(levels: int, sharp: float = 10.0, stale: float = 0.1, fresh: float = 0.5, keep: float = 0.0, seed: int = 0) -> None
+```
+
+Which of many levels (maps, seeds) to practise in: goes back to those with most left to learn and to those not seen for long (prioritized level replay, ICML 2021).
+Loop: level = r.next(), run an episode there, r.tell(level, score) with what is left to learn: e.g. the mean size of the value errors in the episode.
+sharp: how strongly the first ranks are preferred. stale: the share of choices by how long a level hasn't been seen. fresh: the chance of a new level.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `chances` |  | Of each seen level to be played again. |
+| `seen` | `int` |  |
+
+### LevelReplay.next
+
+```python
+next() -> int
+```
+
+### LevelReplay.tell
+
+```python
+tell(level: int, score: float) -> None
+```
+
 ## Maddpg
 
 ```python
@@ -837,6 +869,63 @@ value(obs: object) -> float
 ```
 
 The prediction network's value of one observation (no search).
+
+## Pqn
+
+```python
+Pqn(observation_size: int, n_actions: int, n_envs: int = 1, hidden: object | None = None, gamma: float = 0.99, lambda_: float = 0.65, lr: float = 0.001, clip: float = 10.0, epochs: int = 4, batch: int = 128, explore_start: float = 1.0, explore_end: float = 0.05, explore_steps: int = 50000, seed: int = 0, num_threads: int = 1) -> None
+```
+
+PQN (Gallici et al., ICLR 2025): Q-learning for discrete actions without a replay memory and without a target network. Many environments step side by side; every few steps learn()
+trains on just these rows and forgets them. Layer normalisation keeps it stable, so keep a LayerNorm in `hidden` (as it comes: twice Dense(128), LayerNorm, relu).
+n_envs: the rows of each add(), one per environment, always in the same order. lambda_: how far rewards reach back at once. batch: rows per gradient; epochs: times learn() goes
+through the rows. explore_start, explore_end, explore_steps: the share of random actions, falling in a straight line over so many rows.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `explore_share` |  | The share of random actions now. |
+| `size` |  | Rows since the last learn(). |
+| `steps` |  | Rows added in all. |
+
+### Pqn.act
+
+```python
+act(obs: object, explore: bool = True) -> object
+```
+
+An action per row; explore=False: always the best one.
+
+### Pqn.add
+
+```python
+add(obs: object, action: object, reward: object, next_obs: object, terminated: object, truncated: object) -> None
+```
+
+One step of all environments. next_obs: what came after the action, also where an episode ended.
+
+### Pqn.learn
+
+```python
+learn() -> dict
+```
+
+Trains on the rows since the last time and forgets them. A dict: loss, mean_q, mean_return, rows.
+
+### Pqn.q
+
+```python
+q(obs: object) -> object
+```
+
+The value of every action: rows x n_actions.
+
+### Pqn.set_lr
+
+```python
+set_lr(lr: float) -> None
+```
 
 ## PyFrameStack
 
@@ -1197,6 +1286,51 @@ step(actions: object) -> tuple
 
 Advance every environment one step: (obs, reward, terminated, truncated). Ended episodes are not reset here: call reset, or let Agent.train do it. GridNavigation: an ended environment stands still and returns reward 0 and the same end flags until it is reset.
 
+## WideningConditions
+
+```python
+WideningConditions(ranges: dict, success: float = 0.5, change: float = 0.1, episodes: int = 256, start: float = 0.05, seed: int = 0) -> None
+```
+
+Conditions to practise in (masses, winds, sensor noise), that spread by themselves as far as the agent still succeeds often enough (DORAEMON, ICLR 2024).
+ranges: a dict of names with (low, ordinary, high). Loop: x = c.sample(n) (rows, one column per name), run an episode in each, c.tell(x, success) with 1 or 0 for each.
+success: the share that must go well. change: how far the spread may move at each update. episodes: for each update. start: the first spread, a share of each range.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `entropy` |  | 0: all conditions equally likely; below 0: narrower. |
+| `mean` | `object` |  |
+| `names` | `list[str]` |  |
+| `sd` | `object` |  |
+| `success_rate` |  | In the episodes of the last update. |
+| `updates` | `int` |  |
+
+### WideningConditions.between
+
+```python
+between(share: float = 0.9) -> dict
+```
+
+Where that share of the practice happens: a dict of (low, high).
+
+### WideningConditions.sample
+
+```python
+sample(n: int = 1) -> object
+```
+
+Conditions for n episodes: rows, one column for each name.
+
+### WideningConditions.tell
+
+```python
+tell(conditions: object, success: object) -> bool
+```
+
+How the episodes went (1 or 0, or between). True if the spread was updated.
+
 ## WrappedEnv
 
 A Python environment behind a Shield or a Residual: reset / step like the original, plus action_masks() / action_bias() that Agent.train reads.
@@ -1287,10 +1421,10 @@ n choices: actions are integers 0..n-1.
 ## DroneInWind
 
 ```python
-DroneInWind(n_envs: int = 16, dt: float = 0.05, max_steps: int = 400, arena: float = 50.0, goal_distance_min: float = 5.0, goal_distance_max: float = 25.0, goal_radius: float = 1.0, start_height_min: float = 5.0, start_height_max: float = 20.0, wind_min: float = 0.0, wind_max: float = 8.0, roughness: float = 0.03, turbulence: bool = True, high_sigma: float = 1.0, observe_wind: bool = True, mass: float = 0.8, thrust_to_weight: float = 2.5, drag_x: float = 0.4, drag_y: float = 0.4, drag_z: float = 0.8, max_rate_roll_pitch: float = 4.0, max_rate_yaw: float = 2.0, rate_time_constant: float = 0.04, goal_reward: float = 10.0, crash_penalty: float = 5.0, step_penalty: float = 0.01, energy_penalty: float = 0.005, threads: int = 0) -> fosvirta.rl.VecEnv
+DroneInWind(n_envs: int = 16, dt: float = 0.05, max_steps: int = 400, arena: float = 50.0, goal_distance_min: float = 5.0, goal_distance_max: float = 25.0, goal_radius: float = 1.0, start_height_min: float = 5.0, start_height_max: float = 20.0, wind_min: float = 0.0, wind_max: float = 8.0, roughness: float = 0.03, turbulence: bool = True, high_sigma: float = 1.0, observe_wind: bool = True, mass: float = 0.8, thrust_to_weight: float = 2.5, drag_x: float = 0.4, drag_y: float = 0.4, drag_z: float = 0.8, max_rate_roll_pitch: float = 4.0, max_rate_yaw: float = 2.0, rate_time_constant: float = 0.04, goal_reward: float = 10.0, crash_penalty: float = 5.0, step_penalty: float = 0.01, energy_penalty: float = 0.005, threads: int = 0, world: str = 'earth') -> fosvirta.rl.VecEnv
 ```
 
-A quadrotor must reach a goal in the air through wind and turbulence: a batched environment built from fosvirta.sim's air (log wind profile, Dryden gusts, standard atmosphere). Each episode draws a mean wind (speed at 10 m, direction), its gusts, a start height and a goal. Six degrees of freedom (position, velocity, quaternion, body rates); the command is the collective thrust and the body rates (as in learned drone racing), the rates through a first-order lag; thrust, gravity and rotor drag linear in the air-relative velocity in the body frame (Faessler et al. 2018), both scaled by the air density. Observation (21): goal in the body frame / arena, distance, velocity in the body frame, direction of gravity in the body frame, body rates, height, wind in the body frame (0 with observe_wind=False), last action. Action: Box [-1, 1]^4: thrust (0 hovers), roll, pitch and yaw rate. Reward: progress - step_penalty - energy_penalty |a|^2, + goal_reward, - crash_penalty on touching the ground or leaving the arena (a cylinder of radius and height arena). env.state gives poses, velocities, rates, goals, wind and outcomes.
+A quadrotor must reach a goal in the air through wind and turbulence: a batched environment built from fosvirta.sim's air (log wind profile, Dryden gusts, standard atmosphere). Each episode draws a mean wind (speed at 10 m, direction), its gusts, a start height and a goal. Six degrees of freedom (position, velocity, quaternion, body rates); the command is the collective thrust and the body rates (as in learned drone racing), the rates through a first-order lag; thrust, gravity and rotor drag linear in the air-relative velocity in the body frame (Faessler et al. 2018), both scaled by the air density. Observation (21): goal in the body frame / arena, distance, velocity in the body frame, direction of gravity in the body frame, body rates, height, wind in the body frame (0 with observe_wind=False), last action. Action: Box [-1, 1]^4: thrust (0 hovers), roll, pitch and yaw rate. Reward: progress - step_penalty - energy_penalty |a|^2, + goal_reward, - crash_penalty on touching the ground or leaving the arena (a cylinder of radius and height arena). env.state gives poses, velocities, rates, goals, wind and outcomes. world: 'mars', 'titan' or 'venus' for their gravity and air; thrust_to_weight then holds on that ground (a drone built for that place), and the gusts keep Earth's statistics.
 
 ## FrameStack
 
