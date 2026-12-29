@@ -44,7 +44,7 @@ print("training accuracy:", fv.ml.accuracy_score(y, model.predict(X)))
 
     ---
 
-    Read large CSV files on all cores; filter, group, join and sort; query with SQL.
+    Read large CSV files on all cores; filter, group, join and sort; query with SQL: steps, subqueries, window functions.
 
 -   :material-memory: **[Memory limits](guide/memory.md)**
 
@@ -86,7 +86,7 @@ print("training accuracy:", fv.ml.accuracy_score(y, model.predict(X)))
 
     ---
 
-    DQN family, PPO, A2C, SAC, TD3, DDPG on built-in or your own environments.
+    DQN family, PPO, SAC, TD3 and newer learners (REPPO, SimbaV2, FlashSAC, TD-MPC2) on built-in or your own environments; learning within limits.
 
 -   :material-alert-decagram: **[Anomaly detection](guide/anomaly.md)**
 
@@ -130,6 +130,12 @@ print("training accuracy:", fv.ml.accuracy_score(y, model.predict(X)))
 
     LiDAR ray casting for thousands of agents, maps, route planners, collision avoidance, planned searches for lost targets, wheels on soft ground, weather in laser scans, and avalanches.
 
+-   :material-waves: **[Rivers, waterfalls and beaches](guide/water.md)**
+
+    ---
+
+    Water on any ground: floods, rapids with white water, waterfalls, surf and tsunamis, rafts that drift, sand that moves. And water that splashes, pours, hits things and foams.
+
 -   :material-database-arrow-down: **[Offline learning and imitation](guide/offline.md)**
 
     ---
@@ -146,7 +152,7 @@ print("training accuracy:", fv.ml.accuracy_score(y, model.predict(X)))
 
     ---
 
-    MPPI and CEM on the CPU or a GPU, iLQR, constrained NMPC, trackers, a QP solver and safety filters.
+    MPPI and CEM on the CPU or a GPU, iLQR, constrained NMPC, trackers, a QP solver, safety filters, and maps of many good solutions.
 
 -   :material-layers-triple-outline: **[3D scans and change detection](guide/scans.md)**
 

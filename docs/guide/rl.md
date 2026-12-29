@@ -34,10 +34,21 @@ print("score:", agent.evaluate(env, episodes=10))        # 500 is the maximum
 | `qr_dqn` | Discrete | distributional (quantiles); `cvar=0.25` gives risk-averse actions |
 | `c51`, `rainbow` | Discrete | distributional (categorical); Rainbow combines double, dueling, prioritized replay, 3-step returns and C51 |
 | `sac` | Box or Discrete | off-policy actor-critic with automatic entropy temperature |
+| `xqc`, `simbav2`, `flashsac` | Box | [relatives of `sac`](#steadier-relatives-of-sac-xqc-simbav2-flashsac) that need fewer steps and stay steady, and compute much longer |
 | `td3`, `ddpg` | Box | off-policy deterministic actor-critic |
 | `ppo`, `a2c` | Box or Discrete | on-policy policy gradient with GAE |
 
 Every part can be switched on separately: for example, `dqn` with `prioritized=True, n_step=5, dueling=True`.
+
+More learners have a class of their own and leave the loop to you. For continuous actions:
+
+| You have | Try |
+|---|---|
+| many fast environments | [`rl.Reppo`](#fresh-rows-and-a-learned-action-value-reppo), or `ppo` |
+| few, slow or real environments | [`rl.TdMpc`](#planning-in-a-learned-model-td-mpc2) or [`simbav2`](#steadier-relatives-of-sac-xqc-simbav2-flashsac) |
+| rows recorded from people, scripts or other controllers | [`rl.ChunkQ`](offline.md#several-actions-at-once-chunkq) |
+| a machine that learns by itself while it runs | [`rl.StreamAc`](#learning-on-the-machine-itself-stream-ac) |
+| costs that must stay below a limit | [`rl.SafePpo`](#the-most-reward-within-limits-safeppo) |
 
 ## Continuous actions
 
@@ -101,12 +112,41 @@ for step in range(100_000):
 | `DroneInWind(n_envs, ...)` | a quadrotor reaching a goal in the air through wind and Dryden turbulence ([Air and flight](air.md)) |
 | `AuvInCurrent(n_envs, ...)` | a thruster-driven underwater vehicle reaching a goal through a current ([Underwater](underwater.md)) |
 | `BoatInWaves(n_envs, ...)` | a twin-thruster boat reaching a goal across a wind-driven sea with a current; the sea, its slopes and Stokes drift come from `fv.sim.Sea` |
+| `RaftInRapids(n_envs, ...)` | a raft with a paddler in wild rivers with rocks, falls and white water ([below](#rafts-in-rapids-and-buoys-in-waves)) |
+| `BuoyInWaves(n_envs, ...)` | a buoy that turns waves into electricity: when to brake, when to push ([below](#rafts-in-rapids-and-buoys-in-waves)) |
 
 Training on built-in environments runs entirely outside Python, which is much faster.
 
 **Broken sensors and motors:** `rl.WithFaults(env, faults)` wraps any of the environments that take `n_envs`, and your own
 `BatchEnv`: rotors lose thrust, gyros freeze, readings come late, so that an agent meets faults in training and not for the
 first time in use. See [Faults](faults.md#training-agents-with-faults).
+
+### Rafts in rapids and buoys in waves
+
+`RaftInRapids` makes its own wild rivers, or takes rivers you built with [`sim.River`](water.md). The raft sees the water and the rocks ahead, and
+its two actions are the paddle strokes along and across the hull. Here it practises for about ten seconds:
+
+```python
+env = rl.RaftInRapids(n_envs=256, maps=2, map_seed=3)
+
+def play(policy):
+    obs = env.reset(np.arange(256) + 1000)
+    for _ in range(600):
+        obs, reward, terminated, truncated = env.step(policy(obs))
+        if np.all(terminated | truncated):
+            break
+    ends = env.state["outcomes"].ravel()                       # 1: arrived, 2: flipped over
+    return f"{100 * np.mean(ends == 1):.0f} % arrive, {100 * np.mean(ends == 2):.0f} % flip"
+
+print("drifting:", play(lambda obs: np.zeros((256, 2), np.float32)))
+paddler = rl.Agent("ppo", env.observation_size, env.action_space, n_envs=256, n_steps=64, minibatch_size=2048,
+                   epochs=6, lr=5e-4, hidden=[128, 128], seed=0)
+paddler.train(env, 500_000)
+print("paddling:", play(lambda obs: paddler.act(obs, explore=False)))
+```
+
+`rl.wild_river(seed=5)` returns such a river as a `sim.River`, to look at. `BuoyInWaves` works in the same way with one action, the force of the
+machine. The best constant brake takes 31 kW out of its sea; a policy that has practised for 2.5 million steps (about 20 seconds) takes 65 kW.
 
 ## Memory and images
 
@@ -448,9 +488,216 @@ print("value at the start", agent.q(look[:1]).max().round(3), "of", round(0.95 *
 On CartPole with 32 carts it reaches the full 500 on three of three seeds after 150,000 steps, in 3 seconds on a laptop. In the same time the `dqn` agent with its default options, which steps one cart, makes
 50,000 steps and reaches 80 to 170.
 
+## Fresh rows and a learned action value: REPPO
+
+`fv.rl.Reppo` (Voelcker et al., 2025) learns from fresh rows only and forgets them, like PPO, but its policy follows the slope of a learned action value
+instead of guessing from the actions it happened to try. It suits many fast environments and continuous actions. In our tests it needed fewer steps than PPO.
+
+```python
+class Pendulums:
+    """n pendulums to swing up, 200 steps a round. Best is about -150 a round, random is about -1300."""
+    def __init__(self, n, seed):
+        self.rng, self.n, self.age = np.random.default_rng(seed), n, np.zeros(n, int)
+        self.angle, self.speed = self.rng.uniform(-np.pi, np.pi, n), self.rng.uniform(-1, 1, n)
+    def look(self):
+        return np.stack([np.cos(self.angle), np.sin(self.angle), self.speed / 8], 1).astype(np.float32)
+    def step(self, action):
+        torque = np.clip(action.reshape(self.n), -2, 2)
+        off = (self.angle + np.pi) % (2 * np.pi) - np.pi
+        reward = -(off ** 2 + 0.1 * self.speed ** 2 + 0.001 * torque ** 2)
+        self.speed = np.clip(self.speed + (15 * np.sin(self.angle) + 3 * torque) * 0.05, -8, 8)
+        self.angle = self.angle + self.speed * 0.05
+        self.age += 1
+        after, cut = self.look(), self.age >= 200
+        self.angle = np.where(cut, self.rng.uniform(-np.pi, np.pi, self.n), self.angle)
+        self.speed = np.where(cut, self.rng.uniform(-1, 1, self.n), self.speed)
+        self.age[cut] = 0
+        return after, reward, np.zeros(self.n, bool), cut
+
+def score(act, n=32):
+    env, total = Pendulums(n, 777), 0
+    for _ in range(200):
+        total = total + env.step(act(env.look()))[1]
+    return float(total.mean())
+
+env = Pendulums(64, seed=1)
+reppo = rl.Reppo(3, rl.Box([-2.0], [2.0]), n_envs=64, epochs=4, batch=512, lr=1e-3, gamma=0.98,
+                 actor_hidden=[64, 64], critic_hidden=[64, 64], seed=1)
+for round_ in range(40):
+    for _ in range(64):
+        obs = env.look()
+        action = reppo.act(obs)
+        after, reward, over, cut = env.step(action)
+        reppo.add(obs, action, reward, after, over, cut)       # over: a real end; cut: only the time was up
+    stats = reppo.learn()
+print(f"after {reppo.steps:,} steps: {score(lambda o: reppo.act(o, explore=False)):.0f}")
+```
+
+A width in `actor_hidden` or `critic_hidden` stands for a dense layer, a layer normalisation and `silu`; the method needs the normalisation. The critic sees an
+action as steps away from what the policy meant, which learned faster here than the paper's plain actions (`relative=False`).
+
+## Steadier relatives of SAC: XQC, SimbaV2, FlashSAC
+
+`sac` computes little per step, but what it has learned comes and goes. Three newer variants keep the numbers inside their networks at a fixed size. They compute much more for each step, and in return luck plays a smaller part.
+
+```python
+agent = rl.Agent("simbav2", 3, rl.Box([-2.0], [2.0]), hidden=[32, 32], lr=1e-3, gamma=0.98, gradient_steps=2, batch_size=128, seed=0)
+agent.train(rl.Pendulum(), 6000)                               # about 30 seconds
+print("score:", round(agent.evaluate(rl.Pendulum(), episodes=5)))
+```
+
+| | How | Made for |
+|---|---|---|
+| `xqc` (Palenicek et al. 2025) | a small network with batch normalisation | one environment and two updates a step |
+| `simbav2` (Lee et al., ICML 2025) | residual blocks; every row and all weights have length 1 | few steps, and large networks |
+| `flashsac` (2026) | residual blocks with batch normalisation, large batches, exploring noise that is held for some steps | hundreds of environments with few updates |
+
+For `simbav2` and `flashsac` every number in `hidden` is one residual block, four times as wide inside, so all numbers must be the same: `hidden=[128, 128]` is the default. All three scale the rewards themselves.
+
+How many of 16 learners, each from another start, swing the pendulum up (better than -200; -145 is the best, -1,500 random), with the settings of the example above:
+
+| | after 3,000 steps | after 6,000 steps | the worst of the 16 then | computing for 6,000 steps |
+|---|---|---|---|---|
+| `sac` | 8 | 15 | -1,002 | 3 s |
+| `xqc` | 0 | 14 | -485 | 14 s |
+| `simbav2` | 14 | 16 | -147 | 30 s |
+| `flashsac` | 15 | 16 | -144 | 38 s |
+
+With 128 pendulums and only two updates for each step of them all, `simbav2` and `flashsac` reach -161 to -210 after 4,000 updates, `sac` and `xqc` no better than -850.
+
+**Count the computing too.** Where a step costs nothing, the simple ones win: after 30 seconds of learning on 256 [buoys](#rafts-in-rapids-and-buoys-in-waves) `sac` earns 172 and 177, `simbav2` 71 and 68, `flashsac` 54 and 11, and
+`xqc` starts well (114 and 103) and then forgets it again. So take `sac`, `rl.Reppo` or `ppo` for quick simulations, and `simbav2` where every step costs time or money. The papers show the strength of these three on machines with dozens of joints and
+on graphics cards; that was not measured here.
+
+Three of their parts work with other agents too:
+
+- `noise_hold=16` (`sac`, `td3`, `ddpg` and the relatives): the noise of exploring stays the same for 1 to 16 steps, mostly few. It is meant for machines with inertia, which fresh noise at every step hardly moves.
+- `lr_decay_steps=100_000, lr_end=0.3` (all agents): the learning rate falls in a straight line to 0.3 times its first value.
+- the [layers](nn.md#deep-networks) `nn.Residual`, `nn.UnitNorm`, `nn.RMSNorm` and `nn.Scale`.
+
+## Learning on the machine itself: Stream AC
+
+`fv.rl.StreamAc` (Elsayed, Vasan and Mahmood, 2024) learns from each step once, the moment it happens, and forgets it. It keeps no memory of earlier steps and needs no batches, only
+a few hundred kilobytes, so a small machine can go on learning for as long as it runs. That helps when the machine changes. Here eight motors, each with a learner of its own,
+must hold still at a target; after a while somebody swaps their wires, and full power to the left means full power to the right:
+
+```python
+import numpy as np
+from fosvirta import rl
+
+rng, n, power = np.random.default_rng(0), 8, 3.0
+agent = rl.StreamAc(2, rl.Box([-1.0], [1.0]), n_envs=n, hidden=[64, 64], gamma=0.9, seed=0)     # every row is a learner of its own
+at, speed, away = rng.uniform(-1, 1, n), np.zeros(n), []
+for step in range(40_000):
+    if step == 20_000:
+        power = -power                                         # the wires are swapped
+    obs = np.stack([at, speed], 1)
+    push = agent.act(obs)
+    speed = speed + 0.1 * (power * push[:, 0] - speed)
+    at = at + 0.1 * speed
+    lost, over = np.abs(at) > 2, np.full(n, step % 100 == 99)
+    reward = -at ** 2 - 0.01 * push[:, 0] ** 2 - 20 * lost
+    agent.learn(obs, push, reward, np.stack([at, speed], 1), terminated=lost, truncated=over & ~lost)
+    away.append(np.abs(at))
+    at, speed = np.where(lost | over, rng.uniform(-1, 1, n), at), np.where(lost | over, 0, speed)
+
+away = np.median(np.reshape(away, (400, 100, n))[:, 50:], axis=(1, 2))       # rounds of 100 steps, the second half of each
+print(f"away from the target: {away[:5].mean():.2f} at first, {away[180:200].mean():.2f} after 20,000 steps")
+print(f"with swapped wires: {away[200:205].mean():.2f} at first, {away[-20:].mean():.2f} after 20,000 more")
+```
+
+A step of one learner takes about 20 microseconds, so it keeps up with any real machine. The price is that it needs more steps than learners with a memory: a pendulum is swung up after
+100,000 to 200,000 steps, against 2,000 to 8,000 with `simbav2` or `rl.TdMpc`. Now and then a single learner stays stuck for a long time, so run a few side by side if you can.
+
+If time cuts your episodes off, give the learner the time that is left as one of its observations.
+
+## The most reward within limits: SafePpo
+
+Some things must not be traded against reward: heat, wear, a speed limit, the distance to people. `fv.rl.SafePpo` takes costs beside the reward, each with a
+`rl.SafeLimit`:
+
+- `SafeLimit("price", limit=0.25)`: the mean cost a step stays below 0.25. A controller raises the price of the cost until the limit holds (Stooke et al., 2020).
+- `SafeLimit("end")`: a cost above 0 should not happen at all. The further a line is crossed, the likelier the learner treats the future as ended (Chane-Sane et al., 2024).
+  Rewards should be mostly above 0 for this.
+
+```python
+class Runners:
+    """Faster is better (at most 2), but above 1 it gets dangerous."""
+    def __init__(self, n):
+        self.speed, self.age = np.zeros(n), np.zeros(n, int)
+    def look(self):
+        return np.stack([self.speed, np.ones(len(self.speed))], 1).astype(np.float32)
+    def step(self, action):
+        self.speed = 0.8 * self.speed + 0.4 * np.clip(action.ravel(), -1, 1)
+        self.age += 1
+        after, reward, cut = self.look(), self.speed.copy(), self.age >= 100
+        self.speed[cut], self.age[cut] = 0, 0
+        return after, reward, np.maximum(after[:, 0] - 1.0, 0), np.zeros(len(cut), bool), cut
+
+def top_speed(limits):
+    env = Runners(64)
+    agent = rl.SafePpo(2, rl.Box([-1.0], [1.0]), limits, n_envs=64, policy_hidden=[32, 32], value_hidden=[32, 32], lr=1e-3,
+                       gamma=0.95, cost_gamma=0.95, batch=512, seed=3)
+    for _ in range(60):
+        for _ in range(64):
+            obs = env.look()
+            action = agent.act(obs)
+            after, reward, cost, over, cut = env.step(action)
+            agent.add(obs, action, reward, cost[:, None], after, over, cut)
+        agent.learn()
+    env = Runners(64)
+    for _ in range(50):
+        env.step(agent.act(env.look(), explore=False))
+    return env.speed.mean()
+
+print(f"without a limit it runs {top_speed([rl.SafeLimit('price', limit=1e9)]):.2f}, with one {top_speed([rl.SafeLimit('end')]):.2f}")
+```
+
+This is a learned policy, not a proof: for hard guarantees put a [safety filter](planning.md#a-safety-filter-for-many-agents) behind it.
+
+## Planning in a learned model: TD-MPC2
+
+`fv.rl.TdMpc` (Hansen et al., ICLR 2024) learns a small model of the environment: how a compressed state goes on, which rewards come, what the future is worth. For every
+action it tries many plans in that model and takes the best. It needs few steps in the real world and much computing for each, so it suits slow simulations and real machines.
+
+```python
+env = Pendulums(8, seed=1)
+planner = rl.TdMpc(3, rl.Box([-2.0], [2.0]), n_envs=8, latent=32, encoder_hidden=[64], hidden=[64, 64],
+                   samples=128, iterations=3, start=800, lr=1e-3, seed=1)
+while planner.rows < 4000:
+    obs = env.look()
+    action = planner.act(obs)
+    after, reward, over, cut = env.step(action)
+    planner.observe(obs, action, reward, after, over, cut)
+    planner.learn(4)                                           # one update for every two rows
+
+plans = np.random.default_rng(0).uniform(-2, 2, (100, 5, 1)).astype(np.float32)
+test = Pendulums(100, seed=5)
+dreamt = planner.imagine(test.look(), plans)                   # rewards of the next five steps, without the environment
+real = np.stack([test.step(plans[:, k])[1] for k in range(5)], 1)
+print(f"rewards foreseen to {np.abs(dreamt - real).mean():.2f}, they differ by {real.std():.2f}")
+```
+
+The defaults are smaller than the paper's: for hard tasks raise `latent`, `samples` and the widths, and expect hours without a graphics card.
+
+**Give it numbers of about -1 to 1.** Divide every value of the observation by its usual largest size. This learner is sensitive to it, as the table shows.
+
+**Without thinking.** `act(obs, plan=False)` asks only the learned policy: 60 microseconds instead of 2 milliseconds. It learns from the critics, not from the plans. With `imitate=True` (Bootstrapped MPC,
+Wang et al., ICLR 2025) it learns to do what the plans did, and old rows are thought about again from time to time, as the model gets better. So learn with plans, and then let the policy run alone on the
+small computer of the machine. Pendulum, 8,000 steps, means of four learners (-150 is good, -1,200 random):
+
+| | the policy alone | with planning |
+|---|---|---|
+| speed as it is, up to 8 | -680 | -322 |
+| the same with `imitate=True` | -321 | -196 |
+| speed divided by 8 | -283 | -265 |
+| the same with `imitate=True` | **-221** | -238 |
+
+Learning takes 5 to 30% longer with it.
+
 ## Planning with a learned model: MuZero
 
-`fv.rl.MuZero` (Schrittwieser et al., Nature 2020) learns a model that is used only for planning. Three networks: a representation `h(obs)` that makes a latent state, a dynamics `g(latent, action)` that predicts the next latent state and the reward, and a prediction `f(latent)` that gives a policy and a value. Acting runs a Monte-Carlo tree search in the latent space, with PUCT selection. The search's visit counts become the policy target, and the model is trained by unrolling it along the actions really taken. The loop is yours: `act` returns `(action, policy, value)`; after stepping the environment you pass them to `observe`, close the episode with `end_episode`, and call `learn`. Discrete actions and one agent; values and rewards are regressed as scalars after the `sign(x)(sqrt(|x|+1)-1)` rescaling instead of the paper's categorical supports, replay is uniform, and value targets use the root values stored at collection time (no Reanalyse).
+`fv.rl.MuZero` (Schrittwieser et al., Nature 2020) learns a model that is used only for planning. Three networks: a representation `h(obs)` that makes a latent state, a dynamics `g(latent, action)` that predicts the next latent state and the reward, and a prediction `f(latent)` that gives a policy and a value. Acting runs a Monte-Carlo tree search in the latent space, with PUCT selection. The search's visit counts become the policy target, and the model is trained by unrolling it along the actions really taken. The loop is yours: `act` returns `(action, policy, value)`; after stepping the environment you pass them to `observe`, close the episode with `end_episode`, and call `learn`. Discrete actions and one agent; values and rewards are regressed as scalars after the `sign(x)(sqrt(|x|+1)-1)` rescaling instead of the paper's categorical supports, and replay is uniform.
 
 ```python
 import numpy as np
@@ -479,7 +726,26 @@ print(steps)                                                     # 3: straight t
 print(m.value(obs(5)) > m.value(obs(0)))                         # True: the value rises toward the goal
 ```
 
-On CartPole (200-step limit, standard dynamics in numpy) three seeds reached greedy returns of 111, 177 and 184 after 400 episodes (31k to 57k environment steps; a random policy scores 27), planning in a latent model it learned from its own play. That is not sample-efficient: the built-in DQN with the same number of steps scored 500, 486 and 118 on its own CartPole (500-step limit, so only a rough context). Atari and board games were not run.
+`gumbel=True` switches to a better search for few simulations (Danihelka et al., ICLR 2022): it tries promising actions in a knock-out and always improves on the policy. With 2 to 4
+simulations a move, 34 of 40 runs in a corridor like this one learned the way, against 19 with the older search; from 16 simulations on there is little difference. `random_share` (0.05) of the
+explored steps then take any action, so that a policy that is sure of the wrong one finds out.
+
+**When steps are expensive**, add the two parts of EfficientZero (Ye et al., NeurIPS 2021):
+
+- `reanalyse=8`: before every step of training, 8 old positions are searched again with the model of today, and teach that better policy and value. Not with the older search and few simulations: that made it worse.
+- `consistency=2.0`: what the model foresees should look like what really came. So it learns from every observation, not only from rewards.
+
+CartPole, 8,000 steps, mean and worst of twelve learners (200 is the best):
+
+| | 20 simulations a move | 5 simulations |
+|---|---|---|
+| the older search | 92 (9) | 43 (9) |
+| `gumbel=True` | 127 (50) | 121 (33) |
+| `gumbel=True, reanalyse=8, consistency=2.0` | **184** (116) | **170** (136) |
+
+They cost two to three times the time for learning.
+
+As it comes, without these options, three learners reached 111, 177 and 184 of 200 on CartPole after 400 episodes (31k to 57k steps; a random policy scores 27). That is not sample-efficient: the built-in DQN with the same number of steps scored 500, 486 and 118 on its own CartPole (500-step limit, so only a rough context). Atari and board games were not run.
 
 ## Learning in imagination: a Dreamer-style agent
 
@@ -533,11 +799,11 @@ On CartPole (200-step limit, standard dynamics in numpy), three seeds each reach
 | noisy nets | `noisy_nets=True` (dqn family) turns every dense layer of the Q network into a `fv.nn.NoisyDense`, learned weight noise redrawn at every acting and learning step (`noisy_sigma`, 0.5, is the initial scale); set `exploration="none"`. On CartPole they learn (92) but do worse than epsilon-greedy (138) and than no exploration (189) at 40,000 steps: they are for tasks where exploration is the bottleneck |
 | offline | `bc_weight` (TD3+BC), `cql_alpha` (conservative Q-learning; dqn family and continuous sac, with `cql_samples`), see [Offline learning](offline.md) |
 | target networks | `target_update_interval` (hard copies) or `tau` (soft updates) |
-| SAC | `init_alpha`, `auto_alpha`, `target_entropy` |
+| SAC | `init_alpha`, `auto_alpha`, `target_entropy`; `noise_hold` (also TD3) |
 | TD3 | `policy_delay`, `explore_noise`, `target_noise`, `noise_clip` |
 | PPO / A2C | `n_steps`, `epochs`, `minibatch_size`, `gae_lambda`, `clip_range`, `ent_coef`, `vf_coef`, `target_kl` |
 | priors | `explore_probs` (how often each action is drawn when exploring), `init_action` (the untrained policy's mean action) |
-| learning rates | `lr`, or `optimizer=`, `actor_optimizer=`, `critic_optimizer=` with any `fosvirta.nn` optimizer |
+| learning rates | `lr`, or `optimizer=`, `actor_optimizer=`, `critic_optimizer=` with any `fosvirta.nn` optimizer; `lr_decay_steps`, `lr_end` |
 
 `help(fv.rl.Agent)` lists them all.
 

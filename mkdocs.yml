@@ -86,6 +86,7 @@ nav:
           - "Faults: find, name and make them": guide/faults.md
           - Camera pictures and dirty lenses: guide/image.md
           - Simulation and control: guide/sim.md
+          - Rivers, waterfalls and beaches: guide/water.md
           - Air and flight: guide/air.md
           - "Space: orbits, other worlds, landing": guide/space.md
           - Underwater: guide/underwater.md

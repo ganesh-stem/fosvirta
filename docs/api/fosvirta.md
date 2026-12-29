@@ -20,7 +20,7 @@ import fosvirta as fv
 | [`memory_limit`](#memory_limit) | The current memory limit in bytes (0 = off). |
 | [`memory_stats`](#memory_stats) | Column memory in RAM and on disk, the limit, and the spill directory. |
 | [`parquet_info`](#parquet_info) | A Parquet file's rows, row groups and columns (name, stored type, compression, nullable, supported), without reading its data. |
-| [`parse_csv_values`](#parse_csv_values) | Parse a column of CSV lines (e.g. the 'value' column of consumed stream records) into a typed Table, with the given header line (column names), using the... |
+| [`parse_csv_values`](#parse_csv_values) | Parse a column of CSV lines (e.g. the 'value' column of consumed stream records) into a typed Table, with the given header line (column names). |
 | [`parse_json_values`](#parse_json_values) | Parse a column of JSON objects (e.g. consumed stream records) into a typed Table. |
 | [`read_csv`](#read_csv) | Read a CSV file into a columnar Table. |
 | [`read_parquet`](#read_parquet) | Read a Parquet file into a columnar Table (row groups become record batches, large ones several). |
@@ -377,6 +377,14 @@ where(condition: str, threads: int = 0) -> fosvirta.Table
 
 Rows where a SQL condition is true: t.where("price \* qty > 100 OR region IN ('north', 'south')"). Zero-copy, like filter().
 
+### Table.window
+
+```python
+window(functions: dict, partition_by: object | None = None, order_by: object | None = None, descending: object = False, threads: int = 0) -> fosvirta.Table
+```
+
+New columns that depend on the rows around each row; the rows stay as they are. t.window({'nr': 'row_number', 'before': ('lag', 'price'), 'so_far': ('sum', 'sold'), 'week': ('mean', 'sold', -6, 0)}, partition_by='shop', order_by='day'). Functions: 'row_number', 'rank', 'dense_rank', 'percent_rank', 'cume_dist', 'count' (rows), ('ntile', parts), ('lag' | 'lead', column[, rows[, value where there is no row]]), ('sum' | 'mean' | 'min' | 'max' | 'count' | 'first_value' | 'last_value', column[, first, last]), ('nth_value', column, n[, first, last]). first and last are rows relative to the current one (-6, 0: this one and the six before), None the end of the group; without them everything up to the current row and those equal to it in the order counts, and without order_by the whole group.
+
 ### Table.with_columns
 
 ```python
@@ -477,7 +485,7 @@ A Parquet file's rows, row groups and columns (name, stored type, compression, n
 parse_csv_values(table: fosvirta.Table, column: str, header: str, num_threads: int = 0) -> fosvirta.Table
 ```
 
-Parse a column of CSV lines (e.g. the 'value' column of consumed stream records) into a typed Table, with the given header line (column names), using the parallel CSV reader.
+Parse a column of CSV lines (e.g. the 'value' column of consumed stream records) into a typed Table, with the given header line (column names). num_threads: 0 uses all cores.
 
 ## parse_json_values
 
@@ -541,7 +549,7 @@ SIMD kernel used by the CSV scanner.
 sql(query: str, tables: dict, threads: int = 0, timeout_ms: int = 0) -> fosvirta.Table
 ```
 
-Run a SQL SELECT on local tables: fosvirta.sql('SELECT region, SUM(quantity) AS q FROM sales GROUP BY region', {'sales': t}). Supports joins (INNER, LEFT), WHERE (AND of comparisons, BETWEEN), GROUP BY, HAVING, ORDER BY, LIMIT, DISTINCT, COUNT/SUM/MIN/MAX/AVG, expressions. Raises fosvirta.SqlError for invalid or unsupported SQL, fosvirta.QueryCancelled after timeout_ms (0 = none). Ctrl+C stops it.
+Run a SQL SELECT on local tables: fosvirta.sql('SELECT region, SUM(quantity) AS q FROM sales GROUP BY region', {'sales': t}). Supports WITH and WITH RECURSIVE, VALUES, subqueries (as a value, in IN and EXISTS, also with columns of the outer query), joins (INNER, LEFT, RIGHT, FULL, CROSS), WHERE, GROUP BY, HAVING, window functions (... OVER (PARTITION BY ... ORDER BY ... ROWS BETWEEN ...)) and QUALIFY, UNION [ALL], INTERSECT, EXCEPT, ORDER BY, LIMIT, OFFSET, DISTINCT, COUNT/SUM/MIN/MAX/AVG also of DISTINCT values, expressions with CASE, LIKE, COALESCE and more. Nulls sort as the largest values. Raises fosvirta.SqlError for invalid or unsupported SQL, fosvirta.QueryCancelled after timeout_ms (0 = none). Ctrl+C stops it.
 
 ## sql_explain
 

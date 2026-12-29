@@ -2,8 +2,8 @@
 
 `fosvirta.sim` provides the sensing and planning that simulations of robots, vehicles and game agents need, for many
 agents in one call: LiDAR ray casting, local maps, collision tests, route planners, collision avoidance, pickup tours,
-ocean waves, a search map for lost targets and map generators, in 2-D grids and 3-D worlds of boxes. 3-D scans and change detection
-are in [3D scans](scans.md). `fosvirta.control` provides PID controllers, an attitude filter and the planners and
+ocean waves, a search map for lost targets and map generators, in 2-D grids and 3-D worlds of boxes. Rivers, waterfalls and beaches are in
+[their own guide](water.md), 3-D scans and change detection in [3D scans](scans.md). `fosvirta.control` provides PID controllers, an attitude filter and the planners and
 controllers described in [Planning and control](planning.md).
 
 ## Grids
@@ -219,6 +219,22 @@ print(grid.shape, water["height"].shape, water["displacement"].shape)
 
 `fft2` is the transform itself: a 2D FFT of a square array of power-of-two size, parallel, with the same numbers on any number of threads.
 
+### Foam on the sea
+
+A sum of waves can't break, so `Sea` and `OceanTiles` show no white water by themselves. `sim.SeaFoam` adds it: with `squeeze=True` the sea also says
+how strongly its surface is pressed together at a point, foam appears where that is strongest, and it fades over some seconds. How much of the sea turns
+white follows the rule that was measured at sea (Monahan and O'Muircheartaigh 1980); `sim.whitecap_coverage(wind)` is that rule.
+
+```python
+tiles = sim.OceanTiles(wind_speed=14.0, fetch=200e3, n=128, lengths=[400.0, 90.0], squeeze=True, seed=2)
+xy = np.stack(np.meshgrid(np.arange(200) * 3.1, np.arange(200) * 3.1), -1)          # 620 x 620 m of sea
+foam = sim.SeaFoam(xy.shape[:2], tiles.mean_square_slope, wind=14.0)
+for step in range(80):
+    tiles.update(0.25 * step)
+    white = foam.update(0.25, tiles.sample(xy)["squeeze"])                          # 0 to 1 at every point
+print(f"white: {100 * (white > 0.37).mean():.1f} % of the sea, measured at sea {100 * sim.whitecap_coverage(14.0):.1f} %")
+```
+
 ### Currents and drift
 
 A floating item goes with the water it sits in and is pushed by the wind on the part that sticks out. Olascoaga et al. (2020) give
@@ -410,7 +426,7 @@ print("height range", round(float(w.height.min()), 3), "to", round(float(w.heigh
 waves travel faster than the linear theory says, crests sharpen and a group of waves can focus into a much higher wave than the linear sum. `order`
 is how many powers of the steepness are kept: 1 is linear, 3 holds the speed-up of steep waves and the bound second harmonic, 4 and 5 the interactions of
 focusing groups. Start from a surface with `set_progressive` (the waves travel one way) or from a surface and potential with `set_state`; the volume
-stays exact. Give a `depth` for finite depth. No breaking, no wind. The time step must stay below `max_stable_dt`.
+stays exact. Give a `depth` for finite depth. There is no wind. The time step must stay below `max_stable_dt`.
 
 ```python
 n, L = 64, 100.0
@@ -422,6 +438,29 @@ for order in (1, 3):
     h.run(400)
     print("order", order, "crest", round(float(h.height.max()), 2), "m, trough", round(float(h.height.min()), 2), "m, volume", round(h.volume, 9))
 ```
+
+**Breaking waves.** Without breaking, a sea that gets too steep ends the computation. With `breaking=True` a crest breaks as soon as its water runs faster
+than 0.85 of the crest itself, loses energy the way it was measured in wave tanks, and leaves `foam`. `breakers` lists the crests that break now: where, how
+fast, which way and how strongly. Use an odd `order`; 7 stands the steepest waves.
+
+```python
+def group(steep, n=1024, length=40.0, where=20.0, when=12.0):          # 33 waves that meet at one place at one time
+    k = 2 * np.pi / length * np.arange(12, 45)
+    a = steep / len(k) / k
+    x = np.arange(n) * length / n
+    return (a[:, None] * np.cos(k[:, None] * (x - where) + np.sqrt(9.81 * k)[:, None] * when)).sum(0)
+
+for steep in (0.25, 0.42):
+    tank = sim.Hos(n=1024, rows=1, length=40.0, order=7, dt=0.01, breaking=True)
+    tank.set_progressive(group(steep))
+    before, white = tank.energy, 0.0
+    for _ in range(170):
+        tank.run(10)
+        white = max(white, float((tank.foam > 0.5).mean()))
+    print(f"steepness {steep}: {100 * (1 - tank.energy / before):.0f} % of the energy lost, foam on up to {100 * white:.0f} % of the tank")
+```
+
+The loss agrees with the tanks for waves that break gently. For very steep groups it is up to twice as strong as measured.
 
 ### Heave and pitch of a ship (strip theory)
 
@@ -443,6 +482,53 @@ big = sim.StripShip(sim.StripHull.wigley(20.0, 2.0, 1.25), omega_min=0.15, omega
 out = big.response(sea, 0.0, 0.0, np.pi, 6.0, np.arange(0, 60.0, 0.5))   # the ship at (0, 0) at t = 0, course pi, 6 m/s
 print("heave range", round(float(out["heave"].min()), 2), "to", round(float(out["heave"].max()), 2), "m")
 ```
+
+### Buoys that turn waves into electricity
+
+`sim.WaveBuoys` lets any number of buoys go up and down, each in its own sea, with a machine that brakes or pushes them. The waves a buoy has made
+still push at it later, and the simulation remembers them. `sim.floating_sphere` makes the tables for a half-sunk sphere; for another body put in tables from a
+panel program. `sim.buoy_power` says what theory allows:
+
+```python
+ball = sim.floating_sphere(radius=5.0)
+p = sim.buoy_power(ball, period=[4.0, 6.0, 9.0], amplitude=1.0)
+print("with the best brake", (p["damped"] / 1000).round(), "kW; at most", (p["most"] / 1000).round(), "kW")
+
+buoys = sim.WaveBuoys(ball, 500, stroke=3.0, most_force=1e6, efficiency=0.8)
+buoys.sea(height=2.0, period=7.0, seed=1)                              # 500 buoys, each in its own random sea
+brake = np.linspace(2e4, 1.2e6, 500)                                   # N s/m, one for each
+buoys.run(damping=brake, steps=6000)                                   # five minutes
+power = np.convolve(buoys.electricity / buoys.time / 1000, np.ones(50) / 50, "valid")
+print(f"best brake about {brake[25:-24][power.argmax()] / 1000:.0f} kN s/m: {power.max():.0f} kW")
+```
+
+A learned policy that knows when to push earns about twice as much: see [`rl.BuoyInWaves`](rl.md#rafts-in-rapids-and-buoys-in-waves).
+
+### Ship routes that save fuel
+
+`sim.ship_route` finds the way and the speeds that burn the least fuel for an arrival in time, through waves, wind and currents that change on the way. The
+weather is a grid over places and hours, for example from a weather service; `nan` in the wave height is land.
+
+```python
+lon, lat, hours = np.arange(-80, 1, 1.0), np.arange(65, 24, -1.0), np.arange(0, 241, 6.0)
+X, Y = np.meshgrid(lon, lat)
+height = []
+for h in hours:                                                        # a storm crosses the North Atlantic
+    far = np.hypot((X + 55 - 0.22 * h) * np.cos(np.radians(Y)), Y - 41 - 0.085 * h)
+    height.append(np.hypot(1.5 + 5 * np.exp(-((Y - 54) / 8) ** 2), 8 * np.exp(-(far / 7) ** 2)))
+weather = sim.SeaWeather(lon, lat, hours * 3600, height=height, wave_x=1.0, wave_y=0.0, earth=True)
+ship = sim.Ship(length=220, beam=32, most_power=15e6)                  # or speeds= and powers= of your own ship
+
+days = 86400.0
+best = sim.ship_route(weather, (-8, 48), (-70, 41), departure=0, latest=8.5 * days, ship=ship)
+straight = sim.ship_route(sim.SeaWeather(lon, lat, earth=True), (-8, 48), (-70, 41))["places"]
+plain = sim.ship_voyage(weather, straight, 0, 8.5 * days, ship=ship)
+for name, r in (("best", best), ("shortest", plain)):
+    print(f"{name}: {r['fuel'] / 1000:.0f} t of fuel, {r['metres'] / 1000:.0f} km, waves up to {r['highest']:.1f} m")
+```
+
+`Ship(most_height=6)` never enters higher waves. The added resistance in waves is a simple rule (STAWAVE-1) for waves from ahead: good for
+comparing routes, not for promising a fuel bill.
 
 ### A learned surrogate of the wave solver
 
@@ -580,6 +666,10 @@ print(f"still after {seconds:.0f} s; up to {a.top_speed.max():.0f} m/s and {a.to
 ```
 
 `mu` and `xi` depend on the snow and the ground and must be fitted to known avalanches before anyone relies on the result.
+
+## Rivers, waterfalls and beaches
+
+Water that runs over ground (floods, rapids, waterfalls, surf, sand) has [its own page](water.md).
 
 ## Control
 

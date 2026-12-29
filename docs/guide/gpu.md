@@ -26,14 +26,14 @@ model.predict(X_test)                             # also on the GPU
 model.device = "cpu"                              # switch at any time
 ```
 
-Every layer and optimizer runs on the GPU, for `fit` and `predict`. During `fit` the data, weights, gradients and
+Every layer but `NoisyDense` and every optimizer runs on the GPU, for `fit` and `predict`. During `fit` the data, weights, gradients and
 optimizer state all stay on the GPU; the weights come back after every epoch when validation or early stopping needs
 them, and at the end, so `save`, `predict` and further training work as usual on either device.
 
 **What runs on the GPU**
 
-- Layers: Dense (every activation), Activation, Dropout, Flatten, BatchNorm, LayerNorm, Conv2D (any stride and
-  padding), MaxPool2D, AvgPool2D, GlobalAvgPool, LSTM and GRU.
+- Layers: Dense (every activation), Activation, Dropout, Flatten, BatchNorm, LayerNorm, RMSNorm, UnitNorm, Scale,
+  Conv2D (any stride and padding), MaxPool2D, AvgPool2D, GlobalAvgPool, LSTM, GRU, and Residual with any of them inside.
 - Losses: mse, mae, huber, bce, cross_entropy.
 - All 12 optimizers with all their options; weight decay, L1/L2 penalties, gradient clipping, gradient accumulation,
   schedules, validation and early stopping.
@@ -53,6 +53,7 @@ One epoch on a laptop RTX 2050 against a 16-thread laptop CPU (i5-1240P):
 | 64-128-10, batch 64 (1,800 rows) | 0.002 s | 0.007 s | 0.3× (too small) |
 | 784-256-256-10, batch 128 (60k rows) | 0.80 s | 0.30 s | 2.6× |
 | 784-1024-1024-10, batch 256 (60k rows) | 3.4–3.6 s | 1.0–1.1 s | 3.2× |
+| 8 residual blocks, 256 wide and 1,024 inside, batch 256 (60k rows) | 9.0 s | 4.0–4.4 s | 2.1× |
 | CNN on 32×32×3 images, 4,096 images | 3.3 s | 1.6 s | 2.1× |
 | two LSTM(128) layers, 50 steps, 4,096 sequences | 7.3–11.1 s | 1.1 s | 6.8–9.5× |
 

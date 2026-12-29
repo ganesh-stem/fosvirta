@@ -11,6 +11,7 @@ from fosvirta import rl
 | [`ActionSpace`](#actionspace) | What an agent controls: made with Discrete(n) for n choices or Box(low, high) for continuous controls. |
 | [`Agent`](#agent) | Agent(algorithm, observation_size, action_space, n_envs=1, hidden=None, actor_hidden=None, critic_hidden=None, activation='relu', \*\*options). |
 | [`ArsPolicy`](#arspolicy) | A linear policy from rl.ars: a = weights . |
+| [`ChunkQ`](#chunkq) | Learning in chunks of actions (Q-chunking; Li, Zhou and Levine, NeurIPS 2025, arXiv:2507.07969), for continuous actions: from recorded data first, then from... |
 | [`Dreamer`](#dreamer) | A Dreamer-style agent (after Hafner et al., ICLR 2020 and 2023): a recurrent world model (encoder, LSTM state, decoder, reward, termination and... |
 | [`Dynamics`](#dynamics) | A learned model of the environment for model-based RL (MBPO, Janner et al., NeurIPS 2019; the ensemble of PETS, Chua et al., NeurIPS 2018): an ensemble of... |
 | [`Env`](#env) | A built-in environment (gymnasium-style reset / step). |
@@ -30,7 +31,12 @@ from fosvirta import rl
 | [`Qmix`](#qmix) | QMIX (Rashid et al., ICML 2018): cooperative multi-agent learning with discrete actions and one team reward. |
 | [`R2d2`](#r2d2) | R2D2 (Kapturowski et al., ICLR 2019): a DQN whose Q-function is an LSTM, trained from a replay of sequences with their stored hidden state, a burn-in that... |
 | [`RecurrentPpo`](#recurrentppo) | PPO with an LSTM policy and value function (discrete actions) trained by truncated backpropagation through time from stored states. |
+| [`Reppo`](#reppo) | REPPO (Voelcker et al. |
 | [`Rnd`](#rnd) | Random Network Distillation (Burda et al., ICLR 2019): an exploration bonus for any loop. |
+| [`SafeLimit`](#safelimit) | A limit for rl.SafePpo, on one of the costs that the environment reports. |
+| [`SafePpo`](#safeppo) | PPO that also keeps limits: the environment reports, beside the reward, one or more costs (speed near people, torque, energy), and each has a SafeLimit. |
+| [`StreamAc`](#streamac) | Stream AC(lambda) (Elsayed, Vasan and Mahmood 2024, arXiv:2410.14606): learns while it acts, from each step once, the moment it happens. |
+| [`TdMpc`](#tdmpc) | TD-MPC2 (Hansen, Su and Wang, ICLR 2024, arXiv:2310.16828), for continuous actions: learns a small model of the world and plans in it. |
 | [`Trpo`](#trpo) | TRPO (Schulman et al., ICML 2015) with GAE: policy steps as large as possible while the mean KL between the old and the new policy stays below max_kl... |
 | [`VMpo`](#vmpo) | V-MPO (Song et al., ICLR 2020): on-policy maximum a posteriori policy optimisation. |
 | [`VecEnv`](#vecenv) | A batched environment: n_envs environments that step together in one call. |
@@ -40,6 +46,7 @@ from fosvirta import rl
 | [`BatchEnv`](#batchenv) | A batched environment written in Python (numpy): reset(indices, seeds) returns the first observations of the listed environments, shape (len(indices),... |
 | [`BoatInWaves`](#boatinwaves) | A small twin-thruster boat must reach a goal across a wind-driven sea: a batched environment built from fosvirta.sim (the JONSWAP sea, its Stokes drift... |
 | [`Box`](#box) | Continuous actions, one value per dimension in [low, high] (scalars with shape=n, or lists): e.g. Box([-1, 0], [1, 1]) for steering and throttle. |
+| [`BuoyInWaves`](#buoyinwaves) | A buoy that turns waves into electricity: a batched environment built from fosvirta.sim.WaveBuoys. |
 | [`CartPole`](#cartpole) | Balance a pole on a cart: 4 observations, Discrete(2), reward 1 per step. |
 | [`Discrete`](#discrete) | n choices: actions are integers 0..n-1. |
 | [`DroneInWind`](#droneinwind) | A quadrotor must reach a goal in the air through wind and turbulence: a batched environment built from fosvirta.sim's air (log wind profile, Dryden... |
@@ -47,6 +54,7 @@ from fosvirta import rl
 | [`GridNavigation`](#gridnavigation) | Robots on 2D maps (obstacles, rooms, caves, maze or open) must reach a goal: a batched environment built from fosvirta.sim, so training runs without... |
 | [`Navigation`](#navigation) | A vehicle in 2 or 3 dimensions reaches a goal among obstacles: observations = goal offset, velocity and `sensors` range finders (2\*dims + sensors values);... |
 | [`Pendulum`](#pendulum) | Swing a pendulum up: 3 observations, Box([-2], [2]) torque. |
+| [`RaftInRapids`](#raftinrapids) | A raft goes down a wild river: a batched environment built from fosvirta.sim.River. |
 | [`Residual`](#residual) | A residual policy: base(obs) is a hand-written controller (continuous: the action; discrete: the action index) and the agent learns a correction. |
 | [`Shield`](#shield) | A safety shield on a discrete-action environment: barrier(obs) returns (h_now, h_next per action) of a barrier h >= 0 when safe; only actions with h_next >=... |
 | [`WithFaults`](#withfaults) | A copy of a batched environment (VecEnv) whose sensors and actuators break: faults are fosvirta.sim.Fault objects with effects on the ports 'observation'... |
@@ -60,6 +68,7 @@ from fosvirta import rl
 | [`train_her`](#train_her) | Train an off-policy agent (sac, td3, ddpg, the dqn family) with Hindsight Experience Replay on a batched environment: the observation holds the desired goal... |
 | [`train_parallel`](#train_parallel) | Train independent runs at the same time, each on one thread (no oversubscription), on a built-in Env or a copyable VecEnv (GridNavigation; each run gets its... |
 | [`vtrace`](#vtrace) | IMPALA's V-trace (Espeholt et al., ICML 2018) for one stream of n steps: log_rho = log pi(a\|x) - log mu(a\|x), values = V(x_t), next_values = V(x_{t+1}) (0... |
+| [`wild_river`](#wild_river) | One such river as a sim.River, with water in it but not yet run: a winding bed with rocks, ledges and pools. |
 
 ## ActionSpace
 
@@ -256,6 +265,112 @@ evaluate(env: fosvirta.rl.VecEnv, episodes: int = 10, seed: int = 12345, max_ste
 ```
 
 Mean return over episodes played on a batched environment.
+
+## ChunkQ
+
+```python
+ChunkQ(observation_size: int, action_space: fosvirta.rl.ActionSpace, n_envs: int = 1, chunk: int = 5, best_of: int = 16, alpha: float = 0.0, hidden: object | None = None, critic_hidden: object | None = None, critics: int = 2, flow_steps: int = 5, draws: int = 4, gamma: float = 0.99, tau: float = 0.005, lr: float = 0.0003, flow_lr: float = 3.0, batch: int = 256, buffer_size: int = 1000000, start: int = 1000, normalize_obs: bool = True, seed: int = 0, num_threads: int = 0) -> None
+```
+
+Learning in chunks of actions (Q-chunking; Li, Zhou and Levine, NeurIPS 2025, arXiv:2507.07969), for continuous actions: from recorded data first, then from its own steps, by the same rule. It decides on
+`chunk` actions at once and plays them one after the other. So it keeps to a direction long enough to find a rare reward, copies how people and scripts really act, and its critic looks that many steps ahead
+without error. A flow model learns how the recorded data act, several ways side by side where there are several.
+For a decision best_of chunks are drawn from it and the critic picks one: it never does what the data do not do, and there is nothing to tune.
+alpha > 0 adds a fast policy, which makes the same draws in one step and climbs the critic from there; alpha (say 3; more for good data, less for poor data) holds it to the data. It decides faster (with
+best_of=1 17 times), and it can go a little beyond the data, also where that is a mistake nobody has recorded. With best_of=1 and chunk=1 that is Flow Q-Learning (Park, Li and Levine, ICML 2025, arXiv:2502.02538).
+hidden, critic_hidden: widths, e.g. [256, 256] (for the critics each with a LayerNorm), or layers of fosvirta.nn. start: act() plays at random and learn() waits until so many rows are there; recorded ones count.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `rows` |  | Rows kept. |
+| `size` |  | Parameters of all networks. |
+
+### ChunkQ.act
+
+```python
+act(obs: object, explore: bool = True) -> object
+```
+
+The next action of every row: from the chunk under way, or from a new one when that is used up. explore=True: for the n_envs environments of observe(), which also tells when an episode has ended.
+explore=False: for any number of rows; each has a chunk of its own under way, so keep the order, and call restart() where a new episode begins.
+
+### ChunkQ.add
+
+```python
+add(obs: object, action: object, reward: object, next_obs: object, terminated: object, truncated: object) -> None
+```
+
+Recorded rows in the order in which they happened: a row follows the one before it, unless that one was the last of its episode (terminated: it ended there; truncated: it was only cut off).
+
+### ChunkQ.behaviour
+
+```python
+behaviour(obs: object) -> object
+```
+
+What the recorded data do there, drawn from the flow model alone: rows x chunk x action size. A new draw in every call.
+
+### ChunkQ.chunks
+
+```python
+chunks(obs: object) -> object
+```
+
+Whole decisions: rows x chunk x action size, to play one action after the other.
+
+### ChunkQ.learn
+
+```python
+learn(steps: int = 1) -> dict
+```
+
+So many steps of training; none before `start` rows are there. A dict: critic_loss, flow_loss, policy_loss, value (of the recorded chunks), steps.
+
+### ChunkQ.load
+
+```python
+load(path: str) -> fosvirta.rl.ChunkQ
+```
+
+### ChunkQ.observe
+
+```python
+observe(obs: object, action: object, reward: object, next_obs: object, terminated: object, truncated: object) -> None
+```
+
+One step of all environments. next_obs: what came after the action, also where an episode ended.
+
+### ChunkQ.restart
+
+```python
+restart(rows: object | None = None) -> None
+```
+
+act(explore=False) decides anew for the rows where this is True, or for all: call it where a new episode begins.
+
+### ChunkQ.save
+
+```python
+save(path: str) -> None
+```
+
+All networks and the state of training; not the rows.
+
+### ChunkQ.set_lr
+
+```python
+set_lr(lr: float) -> None
+```
+
+### ChunkQ.values
+
+```python
+values(obs: object, chunks: object) -> object
+```
+
+What the critics expect of these chunks (rows x chunk x action size), in units of the rewards.
 
 ## Dreamer
 
@@ -810,10 +925,12 @@ The critic's Q(obs, action).
 ## MuZero
 
 ```python
-MuZero(observation_size: int, n_actions: int, latent_dim: int = 32, hidden: object | None = None, num_simulations: int = 25, gamma: float = 0.997, c_init: float = 1.25, c_base: float = 19652.0, dirichlet_alpha: float = 0.3, noise_fraction: float = 0.25, temperature: float = 1.0, unroll_steps: int = 5, td_steps: int = 10, batch_size: int = 64, buffer_size: int = 50000, lr: float = 0.001, value_weight: float = 0.25, max_grad_norm: float = 5.0, seed: int = 0, num_threads: int = 1) -> None
+MuZero(observation_size: int, n_actions: int, latent_dim: int = 32, hidden: object | None = None, num_simulations: int = 25, gamma: float = 0.997, c_init: float = 1.25, c_base: float = 19652.0, dirichlet_alpha: float = 0.3, noise_fraction: float = 0.25, temperature: float = 1.0, unroll_steps: int = 5, td_steps: int = 10, batch_size: int = 64, buffer_size: int = 50000, lr: float = 0.001, value_weight: float = 0.25, max_grad_norm: float = 5.0, seed: int = 0, num_threads: int = 1, gumbel: bool = False, considered: int = 16, random_share: float = 0.05, reanalyse: int = 0, consistency: float = 0.0) -> None
 ```
 
 MuZero (Schrittwieser et al., Nature 2020) for discrete actions and one agent: a learned latent model (representation, dynamics, prediction networks) planned with a Monte-Carlo tree search; trained by unrolling the model along real action sequences against the search's policy, the n-step value and the real rewards. The loop is yours: act(obs) returns (action, policy, value); after stepping the environment call observe(obs, action, reward, policy, value); end_episode(final_obs, terminated) closes an episode; learn(steps) trains.
+gumbel=True: another search (Danihelka et al., ICLR 2022) that learns with as few as 2 to 8 simulations: it looks at `considered` actions, drawn by the policy, and drops the worse half again and again. random_share: with it, so many of the explored steps take any action at all.
+Two parts of EfficientZero (Ye et al., NeurIPS 2021) that learn more from the same number of steps, both off at 0. reanalyse=8: before every step of training 8 old positions are searched again with the model of today, and teach that better policy and value (with gumbel=True, or with 20 simulations and more). consistency=2.0: what the model foresees should look like what really came, so it learns from every observation and not only from rewards.
 
 **Attributes**
 
@@ -877,7 +994,7 @@ Pqn(observation_size: int, n_actions: int, n_envs: int = 1, hidden: object | Non
 ```
 
 PQN (Gallici et al., ICLR 2025): Q-learning for discrete actions without a replay memory and without a target network. Many environments step side by side; every few steps learn()
-trains on just these rows and forgets them. Layer normalisation keeps it stable, so keep a LayerNorm in `hidden` (as it comes: twice Dense(128), LayerNorm, relu).
+trains on just these rows and forgets them. Layer normalisation keeps it stable: a width in `hidden` means Dense, LayerNorm and relu (as it comes: [128, 128]); with layers of your own, keep a LayerNorm.
 n_envs: the rows of each add(), one per environment, always in the same order. lambda_: how far rewards reach back at once. batch: rows per gradient; epochs: times learn() goes
 through the rows. explore_start, explore_end, explore_steps: the share of random actions, falling in a straight line over so many rows.
 
@@ -1089,6 +1206,78 @@ value(obs: object, h: ndarray[dtype=float32, order='C', device='cpu'], c: ndarra
 
 V of the observations given the states (the states are not changed): for the bootstrap values of add_sequence.
 
+## Reppo
+
+```python
+Reppo(observation_size: int, action_space: fosvirta.rl.ActionSpace, n_envs: int = 1, actor_hidden: object | None = None, critic_hidden: object | None = None, gamma: float = 0.99, lambda_: float = 0.95, lr: float = 0.0003, clip: float = 0.5, epochs: int = 8, batch: int = 1024, bins: int = 151, v_min: object | None = None, v_max: object | None = None, normalize_obs: bool = True, target_kl: float = 0.1, target_entropy: object | None = None, init_alpha: float = 0.01, init_beta: float = 0.01, price_speed: float = 1.0, relative: bool = True, hard_limit: bool = True, predict: float = 1.0, seed: int = 0, num_threads: int = 0) -> None
+```
+
+REPPO (Voelcker et al. 2025, arXiv:2507.11019): learns from fresh rows only, like PPO, but the policy follows the slope of a learned value of actions instead of guessing from samples. No replay
+memory, no target network. Many environments step side by side; after some steps learn() trains on just these rows and forgets them. It wants many rows for each learn(): thousands.
+action_space: of the environment. actor_hidden, critic_hidden: widths, e.g. [256, 256] (each with a LayerNorm and silu), or layers of fosvirta.nn. n_envs: the rows of each add(). epochs, batch: how often learn() goes through the rows, and rows per gradient. target_kl: how far the policy may move in one learn().
+v_min, v_max: the returns to expect (None: found out). target_entropy: how random the policy stays (None: by itself). predict: weight of foreseeing the critic's own next features.
+relative=False: the critic sees actions, as in the paper, not steps away from what the policy meant to do.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `size` |  | Rows since the last learn(). |
+| `steps` |  | Rows added in all. |
+
+### Reppo.act
+
+```python
+act(obs: object, explore: bool = True) -> object
+```
+
+An action per row (continuous: rows x action size, in the units of the Box). explore=False: the middle of the policy, or the likeliest action.
+
+### Reppo.add
+
+```python
+add(obs: object, action: object, reward: object, next_obs: object, terminated: object, truncated: object) -> None
+```
+
+One step of all environments, with actions of act(). next_obs: what came after the action, also where an episode ended.
+
+### Reppo.learn
+
+```python
+learn() -> dict
+```
+
+Trains on the rows since the last time and forgets them. A dict: value_loss, predict_loss, policy_loss, kl, entropy, alpha and beta (the prices of randomness and of moving), mean_return,
+low and high (the range of returns the critic covers), held (the share of rows whose policy had moved too far), rows.
+
+### Reppo.load
+
+```python
+load(path: str) -> fosvirta.rl.Reppo
+```
+
+### Reppo.save
+
+```python
+save(path: str) -> None
+```
+
+Everything learned, to go on later; not the rows of now.
+
+### Reppo.set_lr
+
+```python
+set_lr(lr: float) -> None
+```
+
+### Reppo.values
+
+```python
+values(obs: object, action: object) -> object
+```
+
+What the critic expects of these actions, in the units of the rewards.
+
 ## Rnd
 
 ```python
@@ -1126,6 +1315,254 @@ update(obs: object) -> float
 ```
 
 One gradient step on the rows (they also update the statistics); returns the mean error.
+
+## SafeLimit
+
+```python
+SafeLimit(way: str = 'price', limit: float = 0.0, kp: float = 1.0, ki: float = 0.1, kd: float = 0.0, most_price: float = 100.0, chance_start: float = 0.05, chance_end: float = 0.25, ramp: int = 0) -> None
+```
+
+A limit for rl.SafePpo, on one of the costs that the environment reports.
+way='price': the mean cost per step may be `limit`. The cost gets a price that a controller (kp, ki, kd) raises while the limit is broken and lowers when there is room (Stooke, Achiam and Abbeel 2020,
+arXiv:2007.03964).
+way='end': the cost should never be above 0 (give how far a line was crossed). The more it is, the likelier the future counts as ended there, from chance_start up to chance_end over `ramp` rows
+(Chane-Sane et al. 2024, arXiv:2403.18765). Simple and strong when the rewards are mostly above 0.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `limit` | `float` |  |
+
+## SafePpo
+
+```python
+SafePpo(observation_size: int, action_space: fosvirta.rl.ActionSpace, limits: Sequence[fosvirta.rl.SafeLimit], n_envs: int = 1, policy_hidden: object | None = None, value_hidden: object | None = None, gamma: float = 0.99, gae_lambda: float = 0.95, cost_gamma: float = 0.99, cost_gae_lambda: float = 0.95, lr: float = 0.0003, clip_range: float = 0.2, ent_coef: float = 0.0, max_grad_norm: float = 0.5, epochs: int = 6, batch: int = 1024, target_kl: float = 0.0, init_log_std: float = 0.0, normalize_obs: bool = True, seed: int = 0, num_threads: int = 0) -> None
+```
+
+PPO that also keeps limits: the environment reports, beside the reward, one or more costs (speed near people, torque, energy), and each has a SafeLimit. The policy earns as much as it can within them.
+Every cost with a price has its own value network, so its effect on the future counts too. Many environments step side by side; after some steps learn() trains on the rows and forgets them.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `log_std` | `object` |  |
+| `size` |  | Rows since the last learn(). |
+| `steps` |  | Rows added in all. |
+
+### SafePpo.act
+
+```python
+act(obs: object, explore: bool = True) -> object
+```
+
+An action per row. Samples may lie outside the Box: let the environment clip them, and give add() what this returned.
+
+### SafePpo.add
+
+```python
+add(obs: object, action: object, reward: object, cost: object, next_obs: object, terminated: object, truncated: object) -> None
+```
+
+One step of all environments. cost: n_envs x number of limits.
+
+### SafePpo.learn
+
+```python
+learn() -> dict
+```
+
+Trains on the rows since the last time and forgets them. A dict: cost (mean per step, for every limit), price, ended (mean chance that the future was ended), value_loss, entropy, kl, rows.
+
+### SafePpo.load
+
+```python
+load(path: str) -> fosvirta.rl.SafePpo
+```
+
+### SafePpo.save
+
+```python
+save(path: str) -> None
+```
+
+### SafePpo.set_limit
+
+```python
+set_limit(which: int, limit: float) -> None
+```
+
+Moves a limit while training goes on.
+
+### SafePpo.set_lr
+
+```python
+set_lr(lr: float) -> None
+```
+
+### SafePpo.values
+
+```python
+values(obs: object) -> object
+```
+
+rows x (1 + limits): the reward to come, and every cost with a price to come.
+
+## StreamAc
+
+```python
+StreamAc(observation_size: int, action_space: fosvirta.rl.ActionSpace, n_envs: int = 1, hidden: Sequence[int] = [128, 128], gamma: float = 0.99, lambda_: float = 0.8, lr: float = 1.0, kappa_policy: float = 3.0, kappa_value: float = 2.0, entropy: float = 0.01, sparsity: float = 0.9, normalize_obs: bool = True, scale_rewards: bool = True, seed: int = 0, num_threads: int = 0) -> None
+```
+
+Stream AC(lambda) (Elsayed, Vasan and Mahmood 2024, arXiv:2410.14606): learns while it acts, from each step once, the moment it happens. No memory of earlier steps, no batches, no target network,
+a few hundred kilobytes: for a machine that must go on learning by itself. Discrete or continuous actions.
+n_envs: rows of every call. Each row is a learner of its own with its own networks: many machines that each learn alone, or many seeds at once.
+hidden: widths of the hidden layers of both networks (each with a LayerNorm and a leaky ReLU). lambda_: how far an error reaches back. kappa_policy, kappa_value: how careful the steps are (larger:
+shorter). lr: the longest step; 1 leaves the choice to the kappas. entropy: how much randomness is worth. sparsity: the share of the first weights that is zero.
+normalize_obs, scale_rewards: bring both to a common scale as they come. If time cuts episodes off, give the learner the time that is left as an observation.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `size` |  | Numbers that one learner has, both networks together. |
+| `steps` |  | Calls of learn(). |
+
+### StreamAc.act
+
+```python
+act(obs: object, explore: bool = True) -> object
+```
+
+An action per row (continuous: rows x action size, in the units of the Box). explore=False: the middle of the policy, or the likeliest action.
+
+### StreamAc.learn
+
+```python
+learn(obs: object, action: object, reward: object, next_obs: object, terminated: object, truncated: object) -> object
+```
+
+Learns from one step of every environment, right after it happened, with the actions of act(). next_obs: what came after the action, also where an episode ended. Returns the errors of the values.
+
+### StreamAc.load
+
+```python
+load(path: str) -> fosvirta.rl.StreamAc
+```
+
+### StreamAc.reward_scale
+
+```python
+reward_scale() -> object
+```
+
+What the rewards of each row are divided by now.
+
+### StreamAc.save
+
+```python
+save(path: str) -> None
+```
+
+Everything, traces and random numbers too: it goes on as if nothing had happened.
+
+### StreamAc.set_lr
+
+```python
+set_lr(lr: float) -> None
+```
+
+### StreamAc.values
+
+```python
+values(obs: object) -> object
+```
+
+What is to come from each row, in the units of the rewards.
+
+## TdMpc
+
+```python
+TdMpc(observation_size: int, action_space: fosvirta.rl.ActionSpace, n_envs: int = 1, latent: int = 64, simplex: int = 8, encoder_hidden: object | None = None, hidden: object | None = None, critics: int = 3, horizon: int = 3, samples: int = 256, elites: int = 32, policy_paths: int = 16, iterations: int = 4, min_std: float = 0.05, max_std: float = 2.0, sharpness: float = 3.0, gamma: float = 0.99, rho: float = 0.5, consistency: float = 20.0, reward_weight: float = 0.1, value_weight: float = 0.1, entropy: float = 0.0001, ends: bool = False, imitate: bool = False, replan: int = 64, lr: float = 0.0003, encoder_lr: float = 0.3, clip: float = 20.0, tau: float = 0.01, batch: int = 128, buffer_size: int = 200000, start: int = 1000, seed: int = 0, num_threads: int = 0) -> None
+```
+
+TD-MPC2 (Hansen, Su and Wang, ICLR 2024, arXiv:2310.16828), for continuous actions: learns a small model of the world and plans in it. An encoder makes a hidden state of an observation; from there the model
+tells the next hidden state, the reward and the value of an action. To act, many short plans are played through in the model and a learned value judges what comes after them. Few steps in the real world go
+a long way; every action costs some milliseconds of thinking.
+encoder_hidden, hidden: widths, e.g. [128, 128] (each with a LayerNorm and silu), or layers of fosvirta.nn. horizon: steps of the plans. samples, elites, policy_paths, iterations: plans in each round, how many of them shape the next round, how many the policy proposes, rounds. critics: networks for the value.
+imitate=True: the policy learns to do what the plans did (Bootstrapped MPC, ICLR 2025, arXiv:2503.18871), so that act(plan=False) needs microseconds and is nearly as good; replan: so many rows of the memory are
+thought about again after every 10 steps of training.
+ends=True: also learns when an episode ends (terminated), for tasks where falling over matters. start: so many random actions first. Smaller networks than in the paper (latent 512, 512 wide, 5 critics,
+512 samples, 6 rounds) are the default, for a processor without a graphics card.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `rows` |  | Rows kept. |
+| `size` |  | Parameters of all networks. |
+
+### TdMpc.act
+
+```python
+act(obs: object, explore: bool = True, plan: bool = True) -> object
+```
+
+An action per row, in the units of the Box. explore=True: for the n_envs environments that train, with noise; explore=False: the middle of the best plans, for any number of rows. Each row starts from its own last
+plan: keep the order. plan=False: from the policy alone, without thinking (fast; best after training with imitate=True).
+
+### TdMpc.imagine
+
+```python
+imagine(obs: object, actions: object) -> object
+```
+
+The rewards that the model foresees for actions (rows x steps x action size) from these observations: rows x steps.
+
+### TdMpc.learn
+
+```python
+learn(steps: int = 1) -> dict
+```
+
+So many steps of training on pieces of what was seen; none before `start` rows are there. A dict: consistency, reward_loss, value_loss, policy_loss, ends_loss, value, scale, steps.
+
+### TdMpc.load
+
+```python
+load(path: str) -> fosvirta.rl.TdMpc
+```
+
+### TdMpc.observe
+
+```python
+observe(obs: object, action: object, reward: object, next_obs: object, terminated: object, truncated: object) -> None
+```
+
+One step of all environments. next_obs: what came after the action, also where an episode ended.
+
+### TdMpc.save
+
+```python
+save(path: str) -> None
+```
+
+All networks and the state of training; not the rows seen.
+
+### TdMpc.set_lr
+
+```python
+set_lr(lr: float) -> None
+```
+
+### TdMpc.values
+
+```python
+values(obs: object, actions: object | None = None) -> object
+```
+
+What the critics expect of these actions (None: of the policy's).
 
 ## Trpo
 
@@ -1402,6 +1839,17 @@ Box(low: object, high: object, shape: object | None = None) -> fosvirta.rl.Actio
 
 Continuous actions, one value per dimension in [low, high] (scalars with shape=n, or lists): e.g. Box([-1, 0], [1, 1]) for steering and throttle.
 
+## BuoyInWaves
+
+```python
+BuoyInWaves(n_envs: int = 16, body: object | None = None, radius: float = 5.0, height: tuple[float, float] = (1.0, 3.0), period: tuple[float, float] = (6.0, 11.0), gamma: float = 3.3, dt: float = 0.2, max_steps: int = 500, most_force: float = 600000.0, stroke: float = 3.0, efficiency: float = 0.8, drag: float = 0.0, brake_only: bool = False, most_damping: float = 1000000.0, forecast: int = 8, forecast_step: float = 0.5, stroke_penalty: float = 0.5, parts: int = 32, threads: int = 0) -> fosvirta.rl.VecEnv
+```
+
+A buoy that turns waves into electricity: a batched environment built from fosvirta.sim.WaveBuoys. The machine can brake the buoy or push it (action: Box [-1, 1], the force as a part of most_force; with brake_only the
+strength of the brake). A brake wins little in long waves; who pushes at the right moment, and pays for it (efficiency counts in both directions), makes the buoy swing in step with the waves. Each episode has its own
+random sea (height and period from these ranges). Observation (7 + forecast): position, speed, last action, the surface and how fast it rises, the brake of the buoy's own waves, time; and the push of the waves at `forecast`
+times ahead, each forecast_step s later (0: no look ahead). Reward: electricity in kWh x 100 - stroke_penalty for each m beyond the stroke. env.state: positions, speeds, waves, power (W, mean of the episode), seas.
+
 ## CartPole
 
 ```python
@@ -1457,6 +1905,17 @@ Pendulum(max_steps: int = 200) -> fosvirta.rl.Env
 ```
 
 Swing a pendulum up: 3 observations, Box([-2], [2]) torque.
+
+## RaftInRapids
+
+```python
+RaftInRapids(n_envs: int = 16, rivers: object | None = None, maps: int = 6, map_seed: int = 1, river_length: float = 160.0, river_width: float = 30.0, cell: float = 0.5, slope: float = 0.012, flow: float = 30.0, rocks: int = 12, ledges: int = 3, seconds: float = 60.0, dt: float = 0.2, max_steps: int = 600, length: float = 4.0, width: float = 2.0, mass: float = 600.0, max_force: float = 500.0, max_turn: float = 600.0, flips_at: float = 0.8, progress_reward: float = 0.1, hit_penalty: float = 0.5, step_penalty: float = 0.01, finish_reward: float = 10.0, flip_penalty: float = 10.0, threads: int = 0) -> fosvirta.rl.VecEnv
+```
+
+A raft goes down a wild river: a batched environment built from fosvirta.sim.River. First `maps` rivers are made (rocks, ledges, pools, white water; each from its own seed), or give your own: rivers=[...],
+each a River that flows along its rows from column 0 to the last. The water drags and turns the raft, it slides down the surface, rubs over shallow ground and bounces off rocks; white water that catches it
+sideways flips it (tumbling across its long side above flips_at m/s). Observation (46): way done, heading, speed, last action, depth and room here; and at 9 places 4, 8 and 16 m ahead the speed of the water, the
+tumbling and the room to the next rock. Action: Box [-1, 1]^2: paddling, turning. Reward: progress - hits - step_penalty, + finish_reward, - flip_penalty. outcomes: 1 finished, 2 flipped, 3 out of time.
 
 ## Residual
 
@@ -1561,3 +2020,11 @@ vtrace(log_rho: object, rewards: object, values: object, next_values: object, en
 ```
 
 IMPALA's V-trace (Espeholt et al., ICML 2018) for one stream of n steps: log_rho = log pi(a|x) - log mu(a|x), values = V(x_t), next_values = V(x_{t+1}) (0 where the episode terminated), end = 1 where the episode ends after the step. Returns (vs, advantages): the value targets and the policy-gradient advantages rho_t (r_t + gamma v_{t+1} - V(x_t)).
+
+## wild_river
+
+```python
+wild_river(seed: int = 1, length: float = 160.0, width: float = 30.0, cell: float = 0.5, slope: float = 0.012, flow: float = 30.0, rocks: int = 12, ledges: int = 3) -> fosvirta.sim.River
+```
+
+One such river as a sim.River, with water in it but not yet run: a winding bed with rocks, ledges and pools.

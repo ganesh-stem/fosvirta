@@ -38,10 +38,14 @@ from fosvirta import nn
 | [`NAdam`](#nadam) | Adam with Nesterov momentum (PyTorch's NAdam). |
 | [`NoisyDense`](#noisydense) | Dense layer with learned weight noise (Fortunato et al., ICLR 2018): a fresh factorised Gaussian draw at every training forward pass (shared by the batch),... |
 | [`RAdam`](#radam) | Rectified Adam (variance rectification in the first steps). |
+| [`RMSNorm`](#rmsnorm) | Every sample over the root mean square of its features, times a learned gain (Zhang and Sennrich, NeurIPS 2019). |
 | [`RMSprop`](#rmsprop) | RMSprop (momentum, centered). |
 | [`ReduceLROnPlateau`](#reducelronplateau) | lr \* factor after `patience` epochs without a better (validation) loss. |
+| [`Residual`](#residual) | x + f(x), with f the layers given: a way around them, so that deep networks learn (He et al., CVPR 2016). |
 | [`SGD`](#sgd) | Stochastic gradient descent (momentum, Nesterov). |
+| [`Scale`](#scale) | A learned factor for every feature, `start` at first. |
 | [`StepLR`](#steplr) | lr \* gamma every step_size epochs. |
+| [`UnitNorm`](#unitnorm) | The features of every sample scaled to length 1. |
 | [`load`](#load) | Load a saved Sequential model. |
 | [`optimizer_state_size`](#optimizer_state_size) | Floats of optimizer state for n parameters. |
 | [`optimizer_step`](#optimizer_step) | One update of params (in place) by the optimizer; state (in place) must be zeros at t=1 and have the optimizer's size (for tests and custom loops). |
@@ -496,6 +500,14 @@ RAdam(lr: float = 0.001, betas: tuple[float, float] = (0.9, 0.999), eps: float =
 
 Rectified Adam (variance rectification in the first steps).
 
+## RMSNorm
+
+```python
+RMSNorm(epsilon: float = 1e-05) -> fosvirta.nn.Layer
+```
+
+Every sample over the root mean square of its features, times a learned gain (Zhang and Sennrich, NeurIPS 2019).
+
 ## RMSprop
 
 ```python
@@ -512,6 +524,14 @@ ReduceLROnPlateau(factor: float = 0.1, patience: int = 10) -> fosvirta.nn.Schedu
 
 lr \* factor after `patience` epochs without a better (validation) loss.
 
+## Residual
+
+```python
+Residual(layers: Sequence[fosvirta.nn.Layer], blend: object | None = None, blend_size: object | None = None) -> fosvirta.nn.Layer
+```
+
+x + f(x), with f the layers given: a way around them, so that deep networks learn (He et al., CVPR 2016). They must give as many features as they get. Residual([LayerNorm(), Dense(256, 'relu'), Dense(64)]) after Dense(64). blend=0.5: (1 - a) x + a f(x) with a learned a for every feature, 0.5 at first (blend_size: as size of Scale). May hold other residuals.
+
 ## SGD
 
 ```python
@@ -520,6 +540,14 @@ SGD(lr: float = 0.01, momentum: float = 0.0, dampening: float = 0.0, nesterov: b
 
 Stochastic gradient descent (momentum, Nesterov).
 
+## Scale
+
+```python
+Scale(start: float = 1.0, size: object | None = None) -> fosvirta.nn.Layer
+```
+
+A learned factor for every feature, `start` at first. size: how large the learned numbers themselves are kept (None: as start). Adam moves each number by about the learning rate, so smaller ones learn faster.
+
 ## StepLR
 
 ```python
@@ -527,6 +555,14 @@ StepLR(step_size: int, gamma: float = 0.1, warmup_epochs: int = 0) -> fosvirta.n
 ```
 
 lr \* gamma every step_size epochs.
+
+## UnitNorm
+
+```python
+UnitNorm(shift: float = 0.0) -> fosvirta.nn.Layer
+```
+
+The features of every sample scaled to length 1. shift > 0: this constant is added as one more feature before, so that the length of the input is not lost.
 
 ## load
 

@@ -23,22 +23,31 @@ from fosvirta import sim
 | [`M3C2Result`](#m3c2result) | M3C2 distances at the core points with levels of detection (see fosvirta.sim.m3c2). |
 | [`MichellWake`](#michellwake) | The steady wake of a thin hull on deep water by Michell's thin-ship theory (1898; Newman, Marine Hydrodynamics, 6.20): a sum of plane waves over the Kelvin... |
 | [`OceanTiles`](#oceantiles) | The sea of `Sea` (JONSWAP with the TMA depth factor, cos-2s spreading, dispersion with surface tension and depth) by Fourier synthesis on periodic tiles... |
+| [`Rafts`](#rafts) | Rigid bodies that float on a River: rafts, logs, boats, ice floes. |
+| [`River`](#river) | Water that flows over land: rivers, floods, broken dams, rain on a hillside. |
 | [`Rovers`](#rovers) | n rovers on soft ground at once; every wheel sinks, slips and pushes by its own load, speed and steering angle. |
+| [`SandBed`](#sandbed) | A bed that a River carries away and lays down again: sandbars, dunes, a channel that shifts, a river that digs below a dam. |
 | [`Sea`](#sea) | A wind sea as a sum of plane waves from a fetch-limited JONSWAP spectrum (Hasselmann et al. |
+| [`SeaFoam`](#seafoam) | Foam on the waves of `Sea` or `OceanTiles`, at fixed places. |
+| [`SeaWeather`](#seaweather) | The weather at sea for ship_route: fields on an even grid, as weather services give them. |
 | [`SearchMap`](#searchmap) | Where a lost or moving target probably is: a weighted particle cloud (Bayesian search, as SAROPS), 2D or 3D. |
+| [`Ship`](#ship) | What a ship needs to go through the sea. |
 | [`SoftWheel`](#softwheel) | A wheel on soft ground: how deep it sinks and how hard it pulls, by its load, its slip and its angle of drift (Wong and Reece 1967; sideways: Ishigami et al. |
 | [`SoundSpeedProfile`](#soundspeedprofile) | Sound speed against depth through given points by a natural cubic spline (held constant outside them). |
+| [`Splash`](#splash) | Water in three dimensions that splashes, breaks up, pours and hits things: a dam that breaks, a jet on a plate, a wave over a deck, a tank that sloshes. |
 | [`StripHull`](#striphull) | Stations and offsets of a hull symmetric about its centre plane. |
 | [`StripShip`](#stripship) | Ordinary strip theory for heave and pitch: the sectional added mass and damping of every station are computed (panel method) over a table of frequencies,... |
 | [`ThermalField`](#thermalfield) | Thermals of a convective boundary layer (Allen 2006): count columns of rising air spread at random over a box that repeats, carried along by the wind;... |
 | [`VoxelMap`](#voxelmap) | A sparse 3D occupancy map from range scans (LiDAR, depth cameras) that keeps out false hits and moving objects: min_intensity drops faint echoes (snow,... |
 | [`Water`](#water) | Shallow-water flow with dispersive surface waves on it (Jeschke and Wojtan 2023) on an n x n periodic grid. |
+| [`WaveBuoys`](#wavebuoys) | n buoys that go up and down in the waves, each in its own sea, and a machine that brakes or pushes them. |
 | [`WaveParticles`](#waveparticles) | Wave particles (Yuksel, House and Keyser 2007): the water surface as particles that each carry a raised-cosine bump of height (and the matching horizontal... |
 | [`Weather`](#weather) | What rain, snow or fog does to a laser scanner: a drop close by can answer louder than the wall behind it, and the air swallows light, so that far or dark... |
 | [`airy_omega`](#airy_omega) | The Airy dispersion relation omega = sqrt(g k tanh(k depth)) at wavenumbers k (rad/m). |
 | [`airy_phase_speed`](#airy_phase_speed) | Phase speed of waves of this wavelength (m/s). |
 | [`apply_transform`](#apply_transform) | Points moved by a 4x4 rigid transform. |
 | [`avoid`](#avoid) | Collision avoidance for many agents at once (ships, drones, robots, crowds, game units): returns new velocities (n, 2) close to the preferred ones that keep... |
+| [`buoy_power`](#buoy_power) | What theory says about regular waves (period in s, amplitude in m: half the height) without limits of stroke and force -> a dict: natural_period (s),... |
 | [`caves`](#caves) | Organic caves (cellular automaton): random fill, then smoothing. |
 | [`change_objects`](#change_objects) | Clusters of significant change (loss and gain apart), each a dict: sign, index (core points), centroid, area, mean_distance and volume (2.5D swept volume:... |
 | [`colregs_situation`](#colregs_situation) | The rules-of-the-road situation with another vessel: 0 clear, 1 head-on, 2 give-way (it is on our starboard side), 3 stand-on, 4 overtaking. |
@@ -47,15 +56,18 @@ from fosvirta import sim
 | [`descend`](#descend) | Paths from many start cells down a distance_field to its goals (one Dijkstra, any number of starts). |
 | [`discs_free`](#discs_free) | For each (x, y): True if a disc of radius r there overlaps no solid cell. |
 | [`distance_field`](#distance_field) | Travel distance from every cell to the nearest goal cell (rows of x, y), shape (height, width); inf on solid or unreachable cells. |
+| [`drainage`](#drainage) | Where rain runs off: every cell gives its water to the neighbour (of eight) that lies steepest below it; hollows fill up and run over at their lowest rim. |
 | [`dryden_scales`](#dryden_scales) | The Dryden turbulence scale lengths and intensities (u, v, w) at a height (m) for the wind at 6 m w20 (m/s) and the intensity above 609.6 m. |
 | [`emerged_area`](#emerged_area) | Share of the sphere's side view above the water (Eq. |
 | [`emerged_height`](#emerged_height) | Height of the part of a floating sphere above the water, in radii (0 to 2), for the buoyancy ratio delta = (density of water) / (density of the item) >= 1... |
 | [`encounter_frequency`](#encounter_frequency) | Frequency (rad/s) at which a ship at `speed` meets waves of frequency omega: omega - k U cos(heading), heading the angle between the ship's course and the... |
 | [`encounter_to_wave_spectrum`](#encounter_to_wave_spectrum) | A spectrum in the encounter frequency to the wave frequency on the grid omega_wave (deep water). |
+| [`erode`](#erode) | What rivers make of a land in many years -> its new heights. |
 | [`estimate_normals`](#estimate_normals) | Surface normals at the queries (default: the points) by a plane fit of the points within `radius` (the nearest max_neighbors if more). |
 | [`exponential_integral_e1`](#exponential_integral_e1) | E1(z) for complex z with Re z >= 0. |
 | [`fft2`](#fft2) | 2D discrete Fourier transform of a square complex array whose side is a power of two (forward: exp(-i...), inverse: exp(+i...), neither divides by n^2). |
 | [`find_paths`](#find_paths) | Shortest paths (A\*, optimal) for many (start, goal) cell pairs at once, in parallel. |
+| [`floating_sphere`](#floating_sphere) | The forces on a sphere that floats half under water and goes up and down on a deep sea (Hulme 1982) -> a dict: omega (rad/s), added_mass (kg) and damping by... |
 | [`free_points`](#free_points) | n random spawn points (rows of x, y) where a disc of radius r is free, at least min_spacing apart. |
 | [`green_deep_water`](#green_deep_water) | The free-surface Green function of a pulsating line source in deep water (e^{-i w t}, nu = w^2 / g) and its x and y derivatives: (G, Gx, Gy). |
 | [`heave_section`](#heave_section) | Heave added mass and damping per unit length of one cross-section (deep water, panel method with the free-surface Green function), the wave amplitude it... |
@@ -71,17 +83,21 @@ from fosvirta import sim
 | [`m3c2`](#m3c2) | M3C2 distances from scan points1 to scan points2 at the core points (Lague, Brodu & Leroux 2013). |
 | [`mackenzie_sound_speed`](#mackenzie_sound_speed) | Speed of sound in sea water (m/s) by Mackenzie's nine-term equation (J. |
 | [`maze`](#maze) | A maze of cols x rows corridor cells, (cols \* (corridor + wall) + wall) cells wide. |
+| [`mountains`](#mountains) | Mountains with ridges and connected valleys: land that rose while rivers cut into it, until both were in balance. |
 | [`move`](#move) | Moves many agents one step. |
 | [`munk_sound_speed`](#munk_sound_speed) | Munk's canonical deep-ocean sound speed profile (J. |
 | [`nearest_neighbors`](#nearest_neighbors) | Each point's k nearest other points within max_dist, nearest first: (indices (n, k), -1 where fewer; distances (n, k), inf there). |
+| [`open_diagonals`](#open_diagonals) | The same land for water that only moves along rows and columns, as in sim.River: where a valley runs diagonally from cell to cell and both cells beside the... |
 | [`overlapping_pairs`](#overlapping_pairs) | Pairs (i, j), i &lt; j, of discs that overlap (one radius, or one per point): an (m, 2) array, sorted. |
 | [`parametric_growth_rate`](#parametric_growth_rate) | Growth rate (1/s, negative: decays) of the linear roll with h = h0 cos(W t): the largest Floquet exponent. |
 | [`path_valid`](#path_valid) | Whether a whole path is collision-free for a robot of `radius`. |
+| [`pier_scour`](#pier_scour) | How deep a flood digs beside a bridge pier, by the equation of HEC-18 (the handbook of the US highway administration), for design: more than most measured... |
 | [`plan_fleet`](#plan_fleet) | Ways for many robots on one Grid that never run into each other: at every step each goes to one of the four neighbouring cells or stays; two never share a... |
 | [`plan_path`](#plan_path) | A collision-free path for a robot of `radius` from start to goal within the bounds lo / hi. |
 | [`plan_pickups`](#plan_pickups) | The best order to collect moving targets (2D or 3D): each leg intercepts the target at full speed; a tour's value is the sum of value \* exp(-arrival / tau)... |
 | [`points_along`](#points_along) | Points `step` apart along the path through these corners (rows of (x, y)), its first and last one too. |
 | [`random_obstacles`](#random_obstacles) | A walled map with `count` random rectangles (sides min_size..max_size cells). |
+| [`random_waves`](#random_waves) | A random sea for River.waves(side, \*\*random_waves(...), level=...): `count` waves of the same height whose periods follow the JONSWAP spectrum. |
 | [`ray_fan`](#ray_fan) | Unit ray directions (horizontal \* vertical, 3) in the agent's frame: `horizontal` over h_fov radians around +x (2 pi: evenly all around), `vertical` rows... |
 | [`raycast`](#raycast) | Range sensors for many poses (rows of x, y, heading in radians); angles relative to the heading, in radians. |
 | [`regions`](#regions) | Connected free areas (4-neighbour moves): (labels of shape (height, width), -1 on solid cells; count). |
@@ -92,6 +108,9 @@ from fosvirta import sim
 | [`search_pattern`](#search_pattern) | Where to look for something lost near a point (the datum: centre, or the origin), as rows of (x, y) in order. |
 | [`shear_left`](#shear_left) | Share of the wind-driven surface drift that is left at a depth (m): 1 at the surface, log-linear between the table's points (default, from Laxague et al. |
 | [`shear_mean`](#shear_mean) | Mean of shear_left from the surface down to the draft of an item (m): the share of the surface drift its water carries. |
+| [`shields_threshold`](#shields_threshold) | The Shields number at which grains of this size (m) begin to move (Soulsby 1997). |
+| [`ship_route`](#ship_route) | The route and the speeds on it that burn the least fuel and still arrive by `latest` (s of the weather's clock; none: hour_cost decides, kg of fuel that an... |
+| [`ship_voyage`](#ship_voyage) | What it costs to sail through these places at one speed (m/s through the water; or just fast enough to arrive at `latest`), slower only where the engine... |
 | [`shortcut_path`](#shortcut_path) | Shortcut a path: join random pairs of its points directly when the edge is free. |
 | [`simulate_roll`](#simulate_roll) | Roll angle and rate over the times t: phi'' + 2 zeta w0 phi' + c2 \|phi'\| phi' + w0^2 (1 + h(t)) g(phi) = w0^2 moment(t), h the relative change of the... |
 | [`soil`](#soil) | What the ground is like: 'sand', 'loam', 'snow' or 'moon', as a dict to change and hand to SoftWheel. |
@@ -106,10 +125,13 @@ from fosvirta import sim
 | [`travel_time`](#travel_time) | The time to get from a to a point that is at b now and moves with `drift`, at this speed over ground; inf: never. |
 | [`visible_pairs`](#visible_pairs) | Who sees whom: pairs (i, j), sorted, where agent j is within max_range of agent i, inside i's field of view (fov: the full angle in radians around its... |
 | [`voxel_downsample`](#voxel_downsample) | One centroid per occupied voxel of edge `voxel` (rows of x, y, z), ordered by voxel: core points for m3c2. |
+| [`waterfall`](#waterfall) | The sheet of a waterfall. |
+| [`waterfall_path`](#waterfall_path) | The two faces of the sheet for drawing: n x 5, (x, z) of the inner one, (x, z) of the outer one in m from the edge, z upwards, and the time in s. |
 | [`wave_spectrum_from_response`](#wave_spectrum_from_response) | The wave spectrum, as the vessel meets it, from a response spectrum: density / rao^2 (rao: amplitude per unit wave amplitude at each omega; where it is... |
 | [`wave_statistics`](#wave_statistics) | Statistics of an elevation record: skewness, excess kurtosis, Tayfun steepness mu = skewness / 3, Hs = 4 sigma and the mean of the highest third, and for... |
 | [`wavenumber`](#wavenumber) | Wavenumber k (rad/m) of angular frequency omega from w^2 = (g k + sigma/rho k^3) tanh(k depth); depth defaults to deep water. |
 | [`welch_psd`](#welch_psd) | Welch power spectral density of a record sampled every dt seconds: (omega in rad/s, density per rad/s), one-sided, so that its integral is the variance. |
+| [`whitecap_coverage`](#whitecap_coverage) | The share of the sea (0 to 1) that is white with this wind (m/s, at 10 m height): 3.84e-6 wind^3.41 (Monahan and O'Muircheartaigh 1980). |
 | [`wind_share`](#wind_share) | The wind's share alpha in the drift (1 - alpha) v_water + alpha v_wind of an item with buoyancy ratio delta (Eq. |
 
 ## Avalanche
@@ -522,29 +544,33 @@ Set the cells of a rectangle (clipped to the map).
 ## Hos
 
 ```python
-Hos(n: int = 64, length: float = 100.0, depth: float = 0.0, gravity: float = 9.81, order: int = 3, dealias: bool = True, modes: int = 0, dt: float = 0.05, threads: int = 0) -> None
+Hos(n: int = 64, length: float = 100.0, depth: float = 0.0, gravity: float = 9.81, order: int = 3, dealias: bool = True, modes: int = 0, dt: float = 0.05, threads: int = 0, rows: int = 0, breaking: bool = False, breaks_at: float = 0.85, foam_life: float = 4.0) -> None
 ```
 
-Nonlinear water waves by the high-order spectral method (West et al. 1987) on an n x n periodic tile: surface height and surface potential, the vertical velocity from a series to order M, fourth-order Runge-Kutta in time. order=1 is linear, 3 holds the Stokes frequency shift and the bound waves, 4 and more the five-wave interactions of focusing groups. Volume is conserved exactly; the energy to the truncation. No breaking, no wind, no walls.
+Nonlinear water waves by the high-order spectral method (West et al. 1987) on an n x n periodic tile: surface height and surface potential, the vertical velocity from a series to order M, fourth-order Runge-Kutta in time. order=1 is linear, 3 holds the Stokes frequency shift and the bound waves, 4 and more the five-wave interactions of focusing groups. Volume is conserved exactly; the energy to the truncation. No wind, no walls. breaking=True: a crest breaks where the water moves at more than breaks_at of the crest's own speed (Barthelemy et al. 2018), loses the energy measured for such breakers (Derakhti, Banner and Kirby 2018) and leaves foam.
 
-n: grid points per side (power of two). length: side of the tile (m). depth: m, 0 = infinitely deep. order: M, 1 to 8. dealias: keep only the modes up to n / (M + 3). modes: keep fewer (0 = as many as dealiasing allows), to compare orders at the same resolution. dt: step (s); the Runge-Kutta limit is max_stable_dt.
+n: grid points along x (power of two). length: side of the tile along x (m). depth: m, 0 = infinitely deep. order: M, 1 to 8; the odd ones are the stable ones for steep waves, 7 stands the steepest. dealias: keep only the modes up to n / (M + 3). modes: keep fewer (0 = as many as dealiasing allows), to compare orders at the same resolution. dt: step (s); the Runge-Kutta limit is max_stable_dt. rows: grid points along y, 0 = n; 1: long-crested waves, as in a wave tank. breaking: only waves that the kept modes resolve can break, at least 5 per wavenumber of the wave; the shortest kept waves are damped then. foam_life: s until two thirds of the foam are gone.
 
 **Attributes**
 
 | name | type | description |
 |---|---|---|
+| `breakers` |  | What breaks now, one row per grid cell of a breaking crest: position and direction (x, y), speed (m/s) and length (m) of the wave, strength b of the breaker, left: s until it is over. |
+| `broken_energy` |  | What breaking has taken so far, as `energy`. |
 | `energy` |  | Kinetic plus potential energy per unit density (m^5/s^2). |
-| `height` |  | Surface height (n, n), x along the columns. |
+| `foam` |  | 0 to 1: foam that breaking crests have left (breaking=True). |
+| `height` |  | Surface height (rows, n), x along the columns. |
 | `kinetic_energy` | `float` |  |
 | `max_stable_dt` | `float` |  |
 | `modes_kept` |  | The highest mode number kept in x and y. |
 | `n` | `int` | Number of discrete actions. |
 | `order` | `int` |  |
-| `potential` |  | Velocity potential at the surface (n, n). |
+| `potential` |  | Velocity potential at the surface (rows, n). |
 | `potential_energy` | `float` |  |
+| `rows` | `int` |  |
 | `time` | `float` |  |
-| `velocity` |  | Velocity of the water at the surface (n, n, 3): u, v, w. |
-| `vertical_velocity` |  | phi_z at the surface (n, n). |
+| `velocity` |  | Velocity of the water at the surface (rows, n, 3): u, v, w. |
+| `vertical_velocity` |  | phi_z at the surface (rows, n). |
 | `volume` | `float` |  |
 
 ### Hos.linear_omega
@@ -661,10 +687,12 @@ Height (m) and slopes d/dx, d/dy of the wake at rows of (x aft, y to port) point
 ## OceanTiles
 
 ```python
-OceanTiles(wind_speed: float = 8.0, fetch: float = 800.0, wind_direction: float = 0.0, depth: float = inf, n: int = 256, lengths: Sequence[float] = [256.0, 16.0, 4.0], cut_fraction: float = 0.25, min_wavelength: float = 0.06, spreading: float = 16.0, limit_fetch: bool = True, seed: int = 0, gravity: float = 9.81, surface_tension: float = 0.074, density: float = 1025.0, threads: int = 0) -> None
+OceanTiles(wind_speed: float = 8.0, fetch: float = 800.0, wind_direction: float = 0.0, depth: float = inf, n: int = 256, lengths: Sequence[float] = [256.0, 16.0, 4.0], cut_fraction: float = 0.25, min_wavelength: float = 0.06, spreading: float = 16.0, limit_fetch: bool = True, seed: int = 0, gravity: float = 9.81, surface_tension: float = 0.074, density: float = 1025.0, threads: int = 0, squeeze: bool = False) -> None
 ```
 
 The sea of `Sea` (JONSWAP with the TMA depth factor, cos-2s spreading, dispersion with surface tension and depth) by Fourier synthesis on periodic tiles (Tessendorf 2001): one inverse FFT gives the height, slopes, vertical velocity and Gerstner shift at all n x n points of a tile. Cascades (Dupuy and Bruneton 2012) add tiles of different sides, each with its band of wavenumbers, so the surface does not visibly repeat. update(t), then fields(i) for the grids or sample(points) for any points (cubic interpolation). Same fields on any number of threads.
+
+squeeze: also work out how much the water is pressed together, for foam (`SeaFoam`); one more transform per tile.
 
 **Attributes**
 
@@ -676,6 +704,7 @@ The sea of `Sea` (JONSWAP with the TMA depth factor, cos-2s spreading, dispersio
 | `expected_variance` |  | Variance of the surface the modes carry (m^2). |
 | `grid` |  | Grid points per side of every tile. |
 | `lengths` |  | Side of each tile (m). |
+| `mean_square_slope` |  | Mean square slope of the waves the tiles hold; also the variance of `squeeze`. |
 
 ### OceanTiles.fields
 
@@ -683,7 +712,7 @@ The sea of `Sea` (JONSWAP with the TMA depth factor, cos-2s spreading, dispersio
 fields(cascade: int = 0) -> dict
 ```
 
-The grids of one cascade at the last update: height, slope_x, slope_y, vertical_velocity, shift_x, shift_y (n x n, row iy, column ix, x = ix \* length / n).
+The grids of one cascade at the last update: height, slope_x, slope_y, vertical_velocity, shift_x, shift_y and, if asked for, squeeze (n x n, row iy, column ix, x = ix \* length / n).
 
 ### OceanTiles.sample
 
@@ -691,7 +720,7 @@ The grids of one cascade at the last update: height, slope_x, slope_y, vertical_
 sample(points: object, choppiness: float = 0.0) -> dict
 ```
 
-The sum of all cascades at points (rows of (x, y), any leading shape) at the time of the last update, by cubic interpolation on the periodic tiles: a dict as `Sea.surface` (height, slope, vertical_velocity and, with choppiness > 0, displacement).
+The sum of all cascades at points (rows of (x, y), any leading shape) at the time of the last update, by cubic interpolation on the periodic tiles: a dict as `Sea.surface` (height, slope, vertical_velocity and, with choppiness > 0, displacement; squeeze if the tiles were made with it).
 
 ### OceanTiles.update
 
@@ -700,6 +729,202 @@ update(t: float) -> None
 ```
 
 Evaluate every tile at time t (three inverse FFTs per tile).
+
+## Rafts
+
+```python
+Rafts(river: fosvirta.sim.River, two_way: bool = True) -> None
+```
+
+Rigid bodies that float on a River: rafts, logs, boats, ice floes. The water carries and turns them, they run aground, hit walls and each other, and can be pushed (a paddle, a motor);
+two_way: they brake the water by the same force. Positions in m from the corner of the grid, x along a row, y down the columns; angles from x towards y.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `aground` |  | The part of its weight that the ground carries. |
+| `draught` |  | m: how deep each sits in the water. |
+| `poses` |  | n x 3: x, y, angle. |
+| `there` |  | False once it has left the grid. |
+| `velocities` |  | n x 3: along x, along y in m/s, turning in rad/s. |
+
+### Rafts.add
+
+```python
+add(x: float, y: float, angle: float = 0.0, length: float = 4.0, width: float = 2.0, mass: float = 1000.0, velocity: tuple[float, float] = (0.0, 0.0), drag_along: float = 0.3, drag_across: float = 1.1, skin: float = 0.01, bounce: float = 0.2, friction: float = 0.4) -> int
+```
+
+-> its number.
+
+### Rafts.hits
+
+```python
+hits() -> object
+```
+
+N s: the hardest hit of each since the last call.
+
+### Rafts.push
+
+```python
+push(number: int, along: float, across: float = 0.0, turn: float = 0.0) -> None
+```
+
+N along the hull, N across it, N m: from now on.
+
+### Rafts.run
+
+```python
+run(seconds: float) -> int
+```
+
+Moves the river and the rafts -> steps taken.
+
+## River
+
+```python
+River(bed: object, cell: float, manning: object = 0.03, order: int = 2, record: bool = True, roller: bool = False, roller_loss: float = 0.2, foam_life: float = 5.0, fall: float = 0.0, gravity: float = 9.81, density: float = 1000.0, cfl: float = 0.45, least: float = 0.0001, threads: int = 0, waves: bool = False, breaks_at: float = 0.4) -> None
+```
+
+Water that flows over land: rivers, floods, broken dams, rain on a hillside. bed: rows x cols heights in m, `cell` m apart (x along a row, y down the columns). manning:
+friction of the bed, 0.012 concrete, 0.03 a clean river, 0.05 boulders, 0.1 a flooded wood. All sides are open at first (see side). order=1 is about twice as fast and
+smears waves. record: keeps top_depth, top_speed and arrival. roller: white water, the tumbling behind standing waves, with foam; roller_loss is how fast it dies (about 0.17 (Froude
+number before the wave - 1)). fall: m; where the bed drops by at least this from one cell to the next, water falls freely and lands further out. The shallow-water equations, second order;
+still water stays still over any bed (Audusse et al. 2004), white water after Richard and Gavrilyuk (2013). waves: the beach. Waves that are not long run at their true speed, peak as they come up a
+slope, break where the surface rises faster than breaks_at sqrt(g h), wash up the sand and leave foam (the equations of Serre, Green and Naghdi; good for waves longer than about 4 depths; about 4
+times the work). They come in with waves(...) or solitary_wave(...).
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `airborne` |  | m^3 on its way down a fall. |
+| `arrival` |  | s: when it was first 1 cm deep; nan where it never was. |
+| `breaking` |  | Where a wave breaks now or broke a moment ago (waves=True). |
+| `came` |  | m^3 that came in through sides with a flow, springs and rain. |
+| `cell` | `float` |  |
+| `depth` |  | m. |
+| `falls` |  | Where water falls now (fall > 0): edge (row, col), lands (row, col), flow in m^2/s per metre of the edge, depth on it, velocity it leaves with, drop in m, time in the air. |
+| `foam` |  | 0 to 1 (roller=True or waves=True). |
+| `froude` |  | Speed over the speed of waves: above 1 the river shoots, and a standing wave follows where it slows down. |
+| `land` |  | m: the bed as it is now. |
+| `left` |  | m^3 that flowed out over the sides. |
+| `level` |  | m: the surface, or the bed where it is dry. |
+| `solid` | `object` |  |
+| `speed` |  | m/s. |
+| `step_size` |  | s: the last step. |
+| `time` |  | s. |
+| `top_depth` |  | m: the largest so far, everywhere. |
+| `top_speed` | `object` |  |
+| `tumble` |  | m/s: how fast white water tumbles (roller=True). |
+| `velocity` |  | rows x cols x 2, m/s: along a row, down the columns. |
+| `volume` |  | m^3 on the grid. |
+
+### River.bed
+
+```python
+bed(heights: object) -> None
+```
+
+A new bed; the depths stay.
+
+### River.fill
+
+```python
+fill(level: float, where: object | None = None) -> None
+```
+
+Still water up to this height (m, as the bed's heights), everywhere or where the mask says.
+
+### River.flow_through
+
+```python
+flow_through(start: tuple[float, float], end: tuple[float, float]) -> float
+```
+
+m^3/s across the line between two places (row, col), + towards its right-hand side on a picture with row 0 on top.
+
+### River.force
+
+```python
+force(which: object) -> tuple
+```
+
+The push of the water on the walls marked here, in N: along a row, down the columns.
+
+### River.rain
+
+```python
+rain(mm_per_hour: object) -> None
+```
+
+One value or rows x cols; 0 ends it. (What soaks away can be taken off first.)
+
+### River.run
+
+```python
+run(seconds: float) -> int
+```
+
+-> steps taken.
+
+### River.set
+
+```python
+set(depth: object, u: object | None = None, v: object | None = None) -> None
+```
+
+The water: depth in m, speed along a row (u) and down the columns (v) in m/s; an array or one value each.
+
+### River.side
+
+```python
+side(which: str, kind: object | None = None, *, flow: object | None = None, level: object | None = None, depth: float = 0.0, between: object | None = None) -> None
+```
+
+What lies beyond 'left' (column 0), 'right', 'top' (row 0) or 'bottom': 'wall'; 'open', it flows out as if the land went on; level=..., a lake or the sea of this height; flow=..., so many
+m^3/s come in through the deepest cells (of between=(first, last)), and with depth=... through all of them, that deep and so fast. Can be changed between runs: a tide, a flood wave.
+
+### River.solitary_wave
+
+```python
+solitary_wave(which: str, height: float, at: float, level: float = 0.0, width: float = 0.0) -> None
+```
+
+One crest without a trough, the usual stand-in for a tsunami; it passes the side at the time `at` (s). height: m, below 0.8 of the depth (waves=True).
+
+### River.spring
+
+```python
+spring(where: object, flow: float) -> int
+```
+
+m^3/s into these cells: a mask, or rows of (row, col) -> its number.
+
+### River.spring_flow
+
+```python
+spring_flow(number: int, flow: float) -> None
+```
+
+### River.walls
+
+```python
+walls(where: object) -> None
+```
+
+rows x cols, True where nothing flows through: buildings, bridge piers, rocks.
+
+### River.waves
+
+```python
+waves(which: str, amplitude: object | None = None, period: object | None = None, direction: object = 0.0, phase: object = 0.0, level: float = 0.0, width: float = 0.0, ramp: float = 0.0) -> int
+```
+
+Waves come in through a side (waves=True), and those that come back from the shore leave there. amplitude (m, half the height), period (s), direction (radians from straight in, + towards larger rows or
+columns) and phase: numbers, or arrays for many waves at once, see sim.random_waves. level: height of the still water. They are made in a strip along the side, `width` m wide (0: one wavelength), and
+grow over `ramp` s (0: one period). Without amplitude the strip only swallows waves. Waves too short for the depth, period &lt; 4.8 sqrt(depth / g), are left out -> how many come in.
 
 ## Rovers
 
@@ -744,6 +969,37 @@ step(turning: object, steering: object | None = None, steps: int = 1) -> None
 ```
 
 turning: the wanted rad/s of each wheel (n x wheels, or fewer to repeat), steering: rad. Moves all by steps \* dt.
+
+## SandBed
+
+```python
+SandBed(river: fosvirta.sim.River, grain: float = 0.001, law: str = 'rolling', thickness: object | None = None, supply: float = 1.0, speed_up: float = 1.0, density: float = 2650.0, pores: float = 0.4, starts: float = 0.0, downhill: float = 1.5, steepest: float = 0.6, threads: int = 0) -> None
+```
+
+A bed that a River carries away and lays down again: sandbars, dunes, a channel that shifts, a river that digs below a dam. grain: m, the middle size. law: 'rolling', coarse sand and gravel that
+moves along the bed (Meyer-Peter and Mueller 1948), or 'floating', also what floats in the water of sand rivers (Engelund and Hansen 1967). thickness: rows x cols, m of sand on the rock (none: no
+rock). supply: what the river brings with it, as a part of what it can carry; 0 is clear water. speed_up: the bed changes so many times as fast as it would, hours of a flood in minutes of water;
+good as long as the bed changes slowly compared to the water. downhill: how strongly a slope turns the grains; steepest: the steepest slope that stands. Slopes that are too steep slide.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `age` |  | s that the bed has lived. |
+| `came` |  | m^3 of grains that came in over the sides. |
+| `carried` |  | rows x cols x 2: m^3 of grains a second across each metre, along a row and down the columns. |
+| `change` |  | m: + where sand was laid down, - where the bed was dug. |
+| `left` | `float` |  |
+| `shields` |  | The pull of the water on the grains now (Shields number); they move above `threshold`. |
+| `threshold` | `float` | The score above which an alarm fires. |
+
+### SandBed.run
+
+```python
+run(seconds: float) -> int
+```
+
+Moves the river and its bed by so many seconds of water -> steps taken. The bed gets speed_up times as old (age).
 
 ## Sea
 
@@ -801,10 +1057,59 @@ Stokes drift velocity (vx, vy) of this sea's components at depths (m below the s
 ### Sea.surface
 
 ```python
-surface(points: object, t: object = 0.0, choppiness: float = 0.0) -> dict
+surface(points: object, t: object = 0.0, choppiness: float = 0.0, squeeze: bool = False) -> dict
 ```
 
-The surface at points (rows of (x, y), any leading shape) and time t (one value, or one per point): a dict with `height` eta (m), `slope` (d eta/dx, d eta/dy), `vertical_velocity` d eta/dt (m/s) and, with choppiness > 0 (0..1), `displacement`: Gerstner's horizontal shift of the water at each point, which sharpens the crests when you move the points by it.
+The surface at points (rows of (x, y), any leading shape) and time t (one value, or one per point): a dict with `height` eta (m), `slope` (d eta/dx, d eta/dy), `vertical_velocity` d eta/dt (m/s) and, with choppiness > 0 (0..1), `displacement`: Gerstner's horizontal shift of the water at each point, which sharpens the crests when you move the points by it. squeeze=True adds `squeeze`: how much that motion presses the water together (1: folded over, at choppiness 1), for `SeaFoam`.
+
+## SeaFoam
+
+```python
+SeaFoam(points: object, mean_square_slope: float, wind: object | None = None, coverage: object | None = None, life: float = 3.5, soft: float = 0.15, threads: int = 0) -> None
+```
+
+Foam on the waves of `Sea` or `OceanTiles`, at fixed places. Such a sea does not break by itself; foam appears where its horizontal motion squeezes the water together most, on the sharpest crests, and fades. The threshold follows from the wind: the share of the sea that breaks at any time is the measured one (whitecap_coverage). Each frame: update(dt, squeeze) with the `squeeze` that the sea returns there.
+
+points: how many places, or the shape of the grid. mean_square_slope: of the sea (sea.mean_square_slope). wind: m/s, or coverage: the share of the sea that breaks at any time. life: s until two thirds of the foam are gone; with 3.5 the foam covers about the measured share of the sea. soft: width of the edge where foam begins, in standard deviations of the squeeze.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `foam` |  | The foam as one row of numbers. |
+| `threshold` |  | The squeeze from which on the water breaks. |
+
+### SeaFoam.clear
+
+```python
+clear() -> None
+```
+
+No foam.
+
+### SeaFoam.update
+
+```python
+update(dt: float, squeeze: object) -> object
+```
+
+dt seconds later: the foam at every place, 0 to 1, in the shape of `squeeze`.
+
+## SeaWeather
+
+```python
+SeaWeather(x: object, y: object, time: object | None = None, height: object | None = None, wave_x: object | None = None, wave_y: object | None = None, wave_from: object | None = None, wind_x: object | None = None, wind_y: object | None = None, current_x: object | None = None, current_y: object | None = None, land: object | None = None, earth: bool = False) -> None
+```
+
+The weather at sea for ship_route: fields on an even grid, as weather services give them. x, y: the places of the columns and rows in m, or with earth=True degrees of longitude and latitude (rising or
+falling); time: s of any clock (none: the weather stays). Fields are times x rows x cols, rows x cols, or one number for everywhere: height of the waves (m, significant; nan: land), the way they run as wave_x, wave_y (any length)
+or as wave_from (degrees clockwise from north, where they come from), wind_x, wind_y and current_x, current_y (m/s, to the east and north, or along x and y). land: rows x cols.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `land` | `object` |  |
 
 ## SearchMap
 
@@ -968,6 +1273,24 @@ try_looks(points: object, start: object | None = None, speed: float | None = Non
 
 What looking from these points in this order is worth (a search_pattern, say): a dict like plan_looks'. The map itself is not changed.
 
+## Ship
+
+```python
+Ship(length: float = 180.0, beam: float = 30.0, speeds: object | None = None, powers: object | None = None, efficiency: float = 0.7, wind_area: float = 600.0, wind_drag: float = 0.8, most_power: float = 12000000.0, most_height: float = 0.0, idle_power: float = 0.0, burn: float = 180.0) -> None
+```
+
+What a ship needs to go through the sea. speeds and powers: its curve for calm water (m/s, W; none: 8 MW at 7.5 m/s, with the cube of the speed). Waves from ahead cost more, by the simple method of the ITTC
+(STAWAVE-1: height^2, beam and length at the waterline), less from the side and nothing from behind; wind by the area it meets. efficiency: of propeller and shaft for that. most_power: W; most_height: m, higher
+waves are not entered (0: any). idle_power: W that burns all the time. burn: g of fuel for each kWh.
+
+### Ship.power
+
+```python
+power(speed: float, height: float = 0.0, wave_angle: float = 0.0, wind_along: float = 0.0, wind_across: float = 0.0) -> float
+```
+
+W for this speed through the water, in waves of `height` m that run at wave_angle to its course (radians, 0: from behind, pi: from ahead) and this wind over the ground.
+
 ## SoftWheel
 
 ```python
@@ -1026,6 +1349,160 @@ dc(z: object) -> object
 ```
 
 Its gradient with depth (1/s).
+
+## Splash
+
+```python
+Splash(nx: int, ny: int, nz: int, cell: float, gravity: float = 9.81, density: float = 1000.0, open: object = (), lively: float = 0.97, cfl: float = 1.0, max_step: float = 0.02, tolerance: float = 0.001, even_every: int = 2, seed: int = 0, threads: int = 0, air: bool = False, turbulence: float = 0.03, air_from: float = 1.0, bubble_speed: float = 0.25, foam_time: float = 2.5) -> None
+```
+
+Water in three dimensions that splashes, breaks up, pours and hits things: a dam that breaks, a jet on a plate, a wave over a deck, a tank that sloshes. nx x ny x nz cells of `cell` m; x and y lie flat, z
+points up. The tank is empty at first, with walls all around and nothing on top. open: names of the sides without a wall, where water leaves: 'left' (x = 0), 'right', 'front' (y = 0), 'back', 'floor'.
+lively: 1 keeps all of the water's own motion (lively, noisy), 0 smooths it (calm, thick). cfl: cells that the fastest water crosses in one step at most; max_step: s. even_every: steps between two
+looks at the density, which move drops apart where they sit too close (0: never). A cell holds 8 drops: 1 million drops are 125,000 full cells. No surface tension and no friction in the water. The
+result does not depend on the number of threads.
+air = True: white water. Falling water takes a layer of air under, (turbulence x speed)^2 / gravity thick, once it is faster than air_from m/s, and pockets of air that water closes in break up. The
+bubbles are carried along, rise at bubble_speed m/s, make the water lighter, burst, and leave foam: after foam_time s a third of it is left. The water does not feel the pressure of the air, and its
+surface does not rise by the volume of the bubbles.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `air` |  | Air under water now, m3. |
+| `air_came` |  | Air that got under water so far, m3. |
+| `bubbles` |  | Places of the air under water, n x 3, m, in parcels of cell^3 / 64 of air each. |
+| `came` |  | Water that came in so far, m3. |
+| `crowd` |  | How much water is around each drop: 1 deep in the water, near 0 for spray. |
+| `energy` |  | Energy of motion and of height, J. |
+| `foam` |  | Places of the foam on the water, n x 3, m: what bubbles leave where they burst, for a while. |
+| `fullness` |  | How much of each cell is water, nz x ny x nx, 0 to 1: draw the surface at 0.5. |
+| `heights` |  | The top of the water in each column of cells, ny x nx, m (0: dry), without the spray above it. |
+| `left` |  | Water that left through open sides so far, m3. |
+| `places` |  | The drops, drops x 3, m. Their order changes with every step. |
+| `speeds` |  | Their speeds, m/s. |
+| `time` |  | s since the start. |
+| `volume` |  | Water in the tank, m3. |
+
+### Splash.add
+
+```python
+add(places: object, speeds: object | None = None) -> None
+```
+
+Drops of your own: rows of (x, y, z) in m, and m/s (none: at rest). Each stands for an eighth of a cell of water. Not in straight rows, which leave gaps where the water is stretched.
+
+### Splash.air_tap
+
+```python
+air_tap(low: object, high: object, flow: float) -> int
+```
+
+Air that streams in evenly in the box between two corners (a point, a line, an area), m3/s: a bubble curtain, an aerator. For a tank with air = True. -> its number.
+
+### Splash.ball
+
+```python
+ball(centre: object, radius: float) -> int
+```
+
+A solid ball. -> the number of the solid.
+
+### Splash.box
+
+```python
+box(centre: object, size: object, turn: float = 0.0) -> int
+```
+
+A solid box, turned by `turn` radians about the upright axis. -> the number of the solid. Solids may cut through cells; they should be at least two cells thick, and fill() after them.
+
+### Splash.fill
+
+```python
+fill(low: object, high: object, velocity: object = (0, 0, 0)) -> int
+```
+
+Water at once in the box between two corners, without what is solid there. -> the number of new drops, 8 for each cell of water. Boxes next to each other make one water without a seam.
+
+### Splash.force
+
+```python
+force(solid: int) -> object
+```
+
+The force of the water on a solid, (x, y, z) in N: the mean over the last run(). A jet on a plate comes out right within 2 % with 6 cells over its radius, up to 10 % too high with 3.
+
+### Splash.ground
+
+```python
+ground(heights: object) -> int
+```
+
+Ground of any shape: heights above the floor in m, rows along y and columns along x, spread evenly over the tank. -> the number of the solid.
+
+### Splash.move
+
+```python
+move(solid: int, centre: object, velocity: object = (0, 0, 0)) -> None
+```
+
+Puts a box or a ball somewhere else and gives it a speed, m/s. During run() it travels on with that speed and pushes the water.
+
+### Splash.pressure
+
+```python
+pressure(points: object) -> object
+```
+
+The pressure of the last step at rows of (x, y, z), Pa; 0 where no water is.
+
+### Splash.remove
+
+```python
+remove(solid: int) -> None
+```
+
+Takes a solid away: a gate that opens.
+
+### Splash.run
+
+```python
+run(seconds: float) -> int
+```
+
+The water moves on. -> the steps it took.
+
+### Splash.set_air_tap
+
+```python
+set_air_tap(tap: int, flow: float) -> None
+```
+
+Another flow of air, m3/s; 0 closes it.
+
+### Splash.set_tap
+
+```python
+set_tap(tap: int, velocity: object) -> None
+```
+
+Another speed or direction of the jet; (0, 0, 0) closes the tap.
+
+### Splash.tap
+
+```python
+tap(centre: object, radius: float, velocity: object) -> int
+```
+
+A round jet that starts at `centre` and flows until it is closed. -> its number.
+
+### Splash.wall_force
+
+```python
+wall_force() -> dict
+```
+
+The force of the water on each wall and the floor, outwards, N: the mean over the last run().
 
 ## StripHull
 
@@ -1270,6 +1747,60 @@ A smooth flow: velocities on the right and upper faces (n, n, 2); the flow rate 
 step() -> None
 ```
 
+## WaveBuoys
+
+```python
+WaveBuoys(body: object, n: int = 1, stroke: float = 0.0, most_force: float = 0.0, efficiency: float = 1.0, drag: float = 0.0, dt: float = 0.05, density: float = 1025.0, gravity: float = 9.81, threads: int = 0) -> None
+```
+
+n buoys that go up and down in the waves, each in its own sea, and a machine that brakes or pushes them. The water remembers: the waves that a buoy made before still push at it (Cummins 1962). body:
+a dict like that of sim.floating_sphere(radius). stroke: m to either side, then a buffer stops it (0: no end). most_force: N of the machine (0: no limit). efficiency of the machine, both when it takes and when it
+gives. drag: N s^2/m^2. dt: s.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `absorbed` |  | J that the machine took from the buoy. |
+| `electricity` |  | J since the start. |
+| `position` |  | m, + up. |
+| `push` |  | N: what the waves push with. |
+| `speed` |  | m/s. |
+| `time` |  | s. |
+| `wave` |  | m: the surface at each buoy. |
+
+### WaveBuoys.push_ahead
+
+```python
+push_ahead(step: float, count: int) -> object
+```
+
+n x count: N that the waves will push with at step, 2 step, ... s from now.
+
+### WaveBuoys.run
+
+```python
+run(force: object = 0.0, damping: object = 0.0, steps: int = 1) -> None
+```
+
+Steps of dt with a machine that pushes with force - damping x speed (N, N s/m; one value, or one for each buoy).
+
+### WaveBuoys.sea
+
+```python
+sea(height: float, period: float, seed: int = 0, parts: int = 48, gamma: float = 3.3, same: bool = False) -> None
+```
+
+A random sea for each buoy (or the same for all): significant height in m, period of the peak in s, a sum of `parts` waves. Puts the buoys at rest, time 0.
+
+### WaveBuoys.waves
+
+```python
+waves(amplitude: object, period: object, phase: object = 0.0) -> None
+```
+
+The same waves for all: numbers, or arrays with one value per wave. Puts the buoys at rest, time 0.
+
 ## WaveParticles
 
 ```python
@@ -1454,6 +1985,15 @@ avoid(positions: object, velocities: object, preferred: object, radii: object, o
 
 Collision avoidance for many agents at once (ships, drones, robots, crowds, game units): returns new velocities (n, 2) close to the preferred ones that keep every agent clear of the others, of moving obstacles (rows of x, y, vx, vy, radius) and of walls (grid) for `horizon` seconds. Sampled velocity obstacles: `headings` directions at the `speeds` fractions of the preferred speed (or of max_speed); the safe one closest to the preferred wins (slow_penalty per unit of speed given up); when none is safe, the one with the smallest |v - preferred| + ttc_weight / time-to-collision (RVO). reciprocal: agents share the avoiding (no oscillation). colregs: the rules of the road for vessels (head-on: port to port; crossing from starboard: pass astern). radii: one value or one per agent; margin scales them.
 
+## buoy_power
+
+```python
+buoy_power(body: object, period: object, amplitude: float = 1.0, density: float = 1025.0, gravity: float = 9.81) -> dict
+```
+
+What theory says about regular waves (period in s, amplitude in m: half the height) without limits of stroke and force -> a dict: natural_period (s), response (m the free buoy moves for each m of wave), best_damping
+(N s/m: the best machine that only brakes), damped (W with it), most (W that any machine can take: the waves on wavelength / 2 pi of the crest), wave_power (W for each metre of crest).
+
 ## caves
 
 ```python
@@ -1518,6 +2058,17 @@ distance_field(grid: fosvirta.sim.Grid, goals: object, diagonal: bool = True) ->
 
 Travel distance from every cell to the nearest goal cell (rows of x, y), shape (height, width); inf on solid or unreachable cells. Steps cost 1, diagonals sqrt(2) and never cut corners (diagonal=False: 4 directions only). One call serves any number of agents: read field[y, x] at each agent's cell.
 
+## drainage
+
+```python
+drainage(land: object, cell: float = 1.0, rain: object = 1.0, ends: object | None = None, threads: int = 0) -> dict
+```
+
+Where rain runs off: every cell gives its water to the neighbour (of eight) that lies steepest below it; hollows fill up and run over at their lowest rim. land: rows x cols heights in m, `cell` m apart.
+ends: a mask of the cells where water leaves, the sea for example (none: the border). rain: a number or a map that multiplies the area, e.g. m/s of rain, so that area becomes m^3/s.
+-> a dict: area (m^2 whose water comes through a cell, its own included: large values are rivers), to (the cell that gets the water, row \* cols + col; itself where water leaves), level (m: the land, or the
+surface of the lake on it).
+
 ## dryden_scales
 
 ```python
@@ -1558,6 +2109,17 @@ encounter_to_wave_spectrum(omega: object, density: object, speed: float, heading
 
 A spectrum in the encounter frequency to the wave frequency on the grid omega_wave (deep water). heading: the angle between the ship's course and the direction the waves travel (pi: head seas, pi/2: abeam); following seas are refused.
 
+## erode
+
+```python
+erode(land: object, cell: float, years: float, steps: int = 50, uplift: object = 0.0, wear: object = 2e-05, area_power: float = 0.5, creep: float = 0.0, steepest: float = 0.7, rain: object | None = None, ends: object | None = None, open: bool = True, threads: int = 0) -> object
+```
+
+What rivers make of a land in many years -> its new heights. dz/dt = uplift - wear \* area^area_power \* slope, solved from the river mouths upwards (Braun and Willett 2013; any step is stable). land: rows x cols
+heights in m, `cell` m apart. uplift: m/a; wear: how soft the rock is; numbers or maps. creep: m^2/a, soil that wanders downhill (about 0.01). steepest: slopes above this slide. rain: a map, weights of the
+cells' areas. ends: a mask of the cells whose height stays, where the water leaves: the sea (none: the border). Rivers only cut here, they lay nothing down.
+open: valleys that run diagonally are opened for water that moves along rows and columns, as in sim.River (see open_diagonals).
+
 ## estimate_normals
 
 ```python
@@ -1589,6 +2151,15 @@ find_paths(grid: fosvirta.sim.Grid, starts: object, goals: object, diagonal: boo
 ```
 
 Shortest paths (A\*, optimal) for many (start, goal) cell pairs at once, in parallel. Returns (paths, lengths): each path a (k, 2) array of cells from start to goal, or None when unreachable (length inf).
+
+## floating_sphere
+
+```python
+floating_sphere(radius: float, density: float = 1025.0, gravity: float = 9.81) -> dict
+```
+
+The forces on a sphere that floats half under water and goes up and down on a deep sea (Hulme 1982) -> a dict: omega (rad/s), added_mass (kg) and damping by the waves it makes (N s/m) at these frequencies,
+added_mass_inf, mass, stiffness. For another body put the same tables together from a panel program (with push, N for each m of wave, and lag in radians if you have them).
 
 ## free_points
 
@@ -1710,6 +2281,16 @@ maze(cols: int, rows: int, seed: int = 0, corridor: int = 1, wall: int = 1, loop
 
 A maze of cols x rows corridor cells, (cols \* (corridor + wall) + wall) cells wide. loops = 0: exactly one route between any two places; loops in (0, 1]: that share of the remaining inner walls is opened too.
 
+## mountains
+
+```python
+mountains(rows: int, cols: int, cell: float = 50.0, height: float = 1000.0, seed: int = 0, area_power: float = 0.5, steepest: float = 0.7, rounded: float = 30.0, uplift: object | None = None, ends: object | None = None, open: bool = True, threads: int = 0) -> object
+```
+
+Mountains with ridges and connected valleys: land that rose while rivers cut into it, until both were in balance. Random, by seed -> rows x cols heights in m, `cell` m apart, the highest peak at `height`, the border
+(or `ends`, a mask for the sea) at 0. uplift: a map, where the land rises more: for a ridge or an island. area_power: larger makes flat valleys below steep heads. steepest: of the slopes. rounded: m, how broad the
+tops of the ridges are. open: as in erode.
+
 ## move
 
 ```python
@@ -1739,6 +2320,15 @@ nearest_neighbors(points: object, k: int, max_dist: float = inf, threads: int = 
 
 Each point's k nearest other points within max_dist, nearest first: (indices (n, k), -1 where fewer; distances (n, k), inf there).
 
+## open_diagonals
+
+```python
+open_diagonals(land: object, ends: object | None = None, threads: int = 0) -> object
+```
+
+The same land for water that only moves along rows and columns, as in sim.River: where a valley runs diagonally from cell to cell and both cells beside the step are higher, the lower one is lowered to the
+middle of the step. For your own height maps; erode and mountains do it by themselves.
+
 ## overlapping_pairs
 
 ```python
@@ -1762,6 +2352,16 @@ path_valid(world: object, path: object, lo: object, hi: object, radius: float = 
 ```
 
 Whether a whole path is collision-free for a robot of `radius`.
+
+## pier_scour
+
+```python
+pier_scour(depth: object, speed: object, width: object, length: object = 0.0, angle: object = 0.0, nose: str = 'round', grain: float = 0.0, dunes: float = 0.0, gravity: float = 9.81) -> dict
+```
+
+How deep a flood digs beside a bridge pier, by the equation of HEC-18 (the handbook of the US highway administration), for design: more than most measured holes. depth (m) and speed (m/s) of the river just
+before the pier, width and length of the pier (m), angle of the flow to it (radians), nose 'round' (also a cylinder), 'square' or 'sharp', grain size (m, 0: not known), height of the dunes (m). Numbers or
+arrays -> a dict: depth of the hole in m, froude, critical_speed (from which on the whole bed moves), bed_moves, and the factors shape, angle, bed.
 
 ## plan_fleet
 
@@ -1804,6 +2404,15 @@ random_obstacles(width: int, height: int, count: int = 10, min_size: int = 2, ma
 ```
 
 A walled map with `count` random rectangles (sides min_size..max_size cells). The same seed gives the same map.
+
+## random_waves
+
+```python
+random_waves(height: float, period: float, direction: float = 0.0, spread: float = 0.0, count: int = 60, seed: int = 0, gamma: float = 3.3) -> dict
+```
+
+A random sea for River.waves(side, \*\*random_waves(...), level=...): `count` waves of the same height whose periods follow the JONSWAP spectrum. height: significant height (m); period: of the peak (s);
+spread: standard deviation of the direction (radians); gamma: 1 a fully grown sea, 3.3 a wind sea, 7 or more swell.
 
 ## ray_fan
 
@@ -1884,6 +2493,32 @@ shear_mean(draft: object, shear_depth: object | None = None, shear_left: object 
 ```
 
 Mean of shear_left from the surface down to the draft of an item (m): the share of the surface drift its water carries.
+
+## shields_threshold
+
+```python
+shields_threshold(grain: object, density: float = 2650.0, water: float = 1000.0, gravity: float = 9.81, viscosity: float = 1e-06) -> object
+```
+
+The Shields number at which grains of this size (m) begin to move (Soulsby 1997).
+
+## ship_route
+
+```python
+ship_route(weather: fosvirta.sim.SeaWeather, start: object, goal: object, departure: float = 0.0, latest: object | None = None, ship: object | None = None, hour_cost: float = 0.0, through: object | None = None, wide: float = 0.0, legs: int = 48, across: int = 41, times: int = 60, speeds: int = 9, slowest: float = 0.5, finer: int = 4, threads: int = 0) -> dict
+```
+
+The route and the speeds on it that burn the least fuel and still arrive by `latest` (s of the weather's clock; none: hour_cost decides, kg of fuel that an hour less is worth). Around storms and land, or slower until a storm
+has passed. through: rows of (x, y) that the first search follows, for coasts where the straight way is no help. wide: m to either side that are searched (0: a quarter of the way) -> a dict: found, fuel (kg), seconds,
+metres, highest (waves on the way), places (n x 2), and for each place time, speed (through the water to the next one), power, height. Dynamic programming over places and arrival times, `finer` times refined.
+
+## ship_voyage
+
+```python
+ship_voyage(weather: fosvirta.sim.SeaWeather, places: object, departure: float = 0.0, latest: object | None = None, speed: float = 0.0, ship: object | None = None, legs: int = 48) -> dict
+```
+
+What it costs to sail through these places at one speed (m/s through the water; or just fast enough to arrive at `latest`), slower only where the engine can't hold it -> the same dict as ship_route.
 
 ## shortcut_path
 
@@ -1999,6 +2634,24 @@ voxel_downsample(points: object, voxel: float) -> object
 
 One centroid per occupied voxel of edge `voxel` (rows of x, y, z), ordered by voxel: core points for m3c2.
 
+## waterfall
+
+```python
+waterfall(flow: object, drop: object, pool: object = 0.0, froude: object = 1.0, turbulence: float = 0.0, gravity: float = 9.81, density: float = 1000.0) -> dict
+```
+
+The sheet of a waterfall. flow: m^2/s for each metre of the edge; drop: m from the edge to the floor; pool: m of water on that floor; froude: of the river before the edge (1: calm). Numbers or arrays ->
+a dict: edge_depth and edge_speed, time in the air, distance it lands from the foot, speed and angle there, thickness and spread, breaks_at (m of fall after which no whole core is left), whole (the part of its
+energy left), floor_pressure (Pa, on average), power (W per metre); and for a wall without a lake below (Rand 1955) pool_depth behind the sheet, stream_depth, calm_depth, stream_from.
+
+## waterfall_path
+
+```python
+waterfall_path(flow: float, drop: float, n: int = 50, pool: float = 0.0, froude: float = 1.0, turbulence: float = 0.0, gravity: float = 9.81) -> object
+```
+
+The two faces of the sheet for drawing: n x 5, (x, z) of the inner one, (x, z) of the outer one in m from the edge, z upwards, and the time in s.
+
 ## wave_spectrum_from_response
 
 ```python
@@ -2030,6 +2683,14 @@ welch_psd(x: object, dt: float, segment: int = 1024, overlap: float = 0.5) -> tu
 ```
 
 Welch power spectral density of a record sampled every dt seconds: (omega in rad/s, density per rad/s), one-sided, so that its integral is the variance. Overlapping Hann-windowed segments (a power of two long) with their means removed.
+
+## whitecap_coverage
+
+```python
+whitecap_coverage(wind: float, breaking_now: bool = False) -> float
+```
+
+The share of the sea (0 to 1) that is white with this wind (m/s, at 10 m height): 3.84e-6 wind^3.41 (Monahan and O'Muircheartaigh 1980). breaking_now: only the crests that break at the moment, about a tenth of it.
 
 ## wind_share
 

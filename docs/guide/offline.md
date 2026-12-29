@@ -113,6 +113,74 @@ print(iql.act(probe).ravel().round(2), "(random data, so cloning would give abou
 
 On the pendulum rows above, IQL reached -450 against -687 for cloning (one seed). `iql.value(obs)` gives `V(s)`.
 
+## Several actions at once: ChunkQ
+
+People and scripts do not decide anew twenty times a second. They choose a way, "around the tree on the left", and keep to
+it for a while. `rl.ChunkQ` (Q-chunking; Li, Zhou and Levine, NeurIPS 2025) learns from recorded rows in the same manner:
+it decides on `chunk` actions at once and plays them one after the other. A flow model learns how the recorded data act,
+several ways side by side where there are several, and the critic picks the best of 16 draws. For continuous actions.
+
+Here a script has walked around a tree 400 times, half of them on each side; to come by below pays 1, above 0.5:
+
+```python
+import numpy as np
+from fosvirta import rl
+
+def step(at, action):
+    """A tenth of the action; a tree of radius 0.2 stands at (0.5, 0), the goal behind it at x = 1"""
+    at = at + 0.1 * np.clip(action, -1, 1)
+    tree, there = np.hypot(at[:, 0] - 0.5, at[:, 1]) < 0.2, at[:, 0] >= 1
+    return at, np.where(tree | ~there, 0.0, np.where(at[:, 1] < 0, 1.0, 0.5)), tree | there
+
+rng, rows = np.random.default_rng(0), []
+for walk in range(400):
+    at, side, pace, ended = np.zeros((1, 2)), rng.choice([-1, 1]), rng.uniform(0.5, 0.9), False
+    while not ended:
+        way = (np.array([[0.5, 0.45 * side]]) if at[0, 0] < 0.45 else np.array([[1.1, 0.2 * side]])) - at
+        action = pace * way / np.linalg.norm(way) + 0.1 * rng.normal(size=(1, 2))
+        after, reward, over = step(at, action)
+        rows.append((at[0], action[0], reward[0], after[0], over[0]))
+        at, ended = after, over[0]
+obs, action, reward, next_obs, terminated = map(np.array, zip(*rows))
+
+learner = rl.ChunkQ(2, rl.Box([-1, -1], [1, 1]), chunk=5, gamma=0.97, lr=1e-3, batch=128, hidden=[64, 64], critic_hidden=[64, 64])
+learner.add(obs, action, reward, next_obs, terminated, truncated=np.zeros(len(reward)))
+learner.learn(1500)
+
+at, paid, ended = np.zeros((200, 2)), np.zeros(200), np.zeros(200, bool)
+for _ in range(40):
+    after, reward, over = step(at, learner.act(at, explore=False))
+    paid[~ended] += reward[~ended]
+    at, ended = np.where(ended[:, None], at, after), ended | over
+print(f"mean reward of a walk: recorded {sum(r[2] for r in rows) / 400:.2f}, learned {paid.mean():.2f}")
+```
+
+The mean of the two ways would lead straight into the tree. The same learner with `chunk=1` ends there, too, in 95 to 100 %
+of its walks after 6,000 steps of training: it cuts the corner a little with every single decision and soon stands where
+nobody has ever been, and where its critic is only guessing. With chunks of 5 none of 900 walks (three sets of data) hit the
+tree, and all came by on the better side.
+
+To go on with steps of its own, which the paper found better than starting anew, use the same object in a loop, with one row
+for each of the `n_envs` environments. The recorded rows stay in the memory:
+
+```py
+action = learner.act(obs)                                                        # draws a new chunk when the old one is used up
+learner.observe(obs, action, reward, next_obs, terminated, truncated)            # next_obs: also where an episode ended
+learner.learn(1)
+```
+
+| Option | Meaning |
+|---|---|
+| `chunk` | actions of one decision. As long as things may go without looking; within a chunk it does not react |
+| `best_of` | draws for each decision (16). It never does what the data do not do |
+| `alpha` | above 0 (say 3; more for good data, less for poor data): a second, fast policy makes the same draws in one step and climbs the critic from there. It decides about twice as fast, and with `best_of=1` in 28 µs. It can go a little beyond the data, also where that is a mistake nobody has recorded: 0 to 4 % of the walks above ended in the tree |
+| `truncated` | rows where an episode was only cut off. A chunk that crosses such a cut teaches the flow model, not the critic |
+
+`learner.behaviour(obs)` shows what the recorded data do in a situation, `learner.values(obs, chunks)` what the critics expect of
+your own suggestions.
+
+With networks of 256 x 256 and rows of 256 a step of training takes about 31 ms on a laptop with 16 threads.
+
 ## Imitation by a discriminator: GAIL
 
 `rl.Gail` (Ho and Ermon, NeurIPS 2016) is the discriminator of generative adversarial imitation. It learns to tell

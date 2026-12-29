@@ -429,3 +429,45 @@ m.set_costs(goal=1.0, goal_terminal=5.0)
 m.set_goals([[4.0, 3.0]])
 print(m.plan(np.zeros(4)).round(2))
 ```
+
+## Many good solutions instead of one: MAP-Elites
+
+An optimiser returns its one best answer. `fv.control.MapElites` (Mouret and Clune, 2015) keeps the best answer of every kind: you say which traits tell solutions
+apart, it cuts the space of traits into cells and fills each with the best solution it finds there. You judge the candidates, so anything can be searched: gaits, wing
+shapes, parameters of a controller.
+
+```python
+J = 8                                                          # an arm of eight joints; the kind: where its hand is
+def hand(x, stuck=None):
+    turn = np.pi * np.asarray(x)
+    if stuck:
+        turn[:, stuck[0]] = stuck[1]                           # (joint, angle): this one no longer moves
+    turn = np.cumsum(turn, 1)
+    return np.stack([np.cos(turn).mean(1), np.sin(turn).mean(1)], 1)
+
+arm = fv.control.MapElites(low=[-1.0] * J, high=[1.0] * J, traits_low=[-1, -1], traits_high=[1, 1], cells=[40, 40], seed=1)
+while arm.judged < 100_000:
+    x = arm.ask(1000)
+    arm.tell(x, scores=-np.std(x, 1), traits=hand(x))          # the best way bends all joints alike
+print(f"{arm.filled} of {arm.cells} cells filled; the arm can reach about {1600 * np.pi / 4:.0f}")
+```
+
+`way="cma"` lets several covariance-matrix searches fill the map; `centres=300` replaces the grid by that many cells, for any number of traits.
+
+**When something breaks**, such a map is a list of things to try. `fv.control.TrialAndError` (Cully et al., Nature 2015) starts from what the map promises, tries one solution in
+the real world, learns how far the promise was off for solutions like it, and picks the next:
+
+```python
+goal, damage = np.array([0.3, -0.4]), (2, np.pi / 3)           # the third joint is stuck, and nobody tells the arm
+ways = np.asarray(arm.solutions)
+def miss(row):
+    return float(np.hypot(*(hand(ways[row:row + 1], damage)[0] - goal)))
+
+promise = -np.hypot(*(np.asarray(arm.traits) - goal).T)
+search = fv.control.TrialAndError(arm.traits, promise, low=[-1, -1], high=[1, 1], reach=0.1, explore=0.5, noise=0.01)
+first = miss(int(promise.argmax()))
+while search.trials < 40 and (search.trials == 0 or search.best_score < -0.05):
+    row = search.next()
+    search.tell(row, -miss(row))
+print(f"the hand misses by {first:.2f} at first and by {-search.best_score:.2f} after {search.trials} trials")
+```

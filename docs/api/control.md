@@ -14,11 +14,13 @@ from fosvirta import control
 | [`ILQR`](#ilqr) | Iterative LQR / DDP trajectory optimisation (Tassa et al.): smooth, locally optimal plans and feedback gains for the same models as MPPI ('unicycle',... |
 | [`LearnedStep`](#learnedstep) | What learned_step returns: call it as step(x, u, dt). |
 | [`MPPI`](#mppi) | Model predictive path integral control for many agents at once. |
+| [`MapElites`](#mapelites) | Not the one best solution but the best one of every kind (Mouret and Clune 2015, arXiv:1504.04909). |
 | [`NMPC`](#nmpc) | Nonlinear MPC with hard constraints: iLQR inside an augmented Lagrangian (ALTRO). |
 | [`PID`](#pid) | PID(kp, ki, kd, out_min, out_max, i_limit, d_filter, channels): update(setpoint, measurement, dt) -> output (a float for one channel and scalar inputs, else... |
 | [`PolyTrajectory`](#polytrajectory) | Piecewise polynomial trajectory (from min_snap): evaluate(t, k) the k-th derivative at time t, sample(dt, k), cost, duration, max_norm(k). |
 | [`SvgGuide`](#svgguide) | Stein variational guided MPPI (Honda et al. |
 | [`Tracking`](#tracking) | Gains along a trajectory: K (horizon, control_dim, state_dim) with u = U - K (x - X), and the linearisation A, B. |
+| [`TrialAndError`](#trialanderror) | Finds out within a few trials which solution of a map still works when the world has changed: a leg is broken, the load is new (Cully, Clune, Tarapore and... |
 | [`TubeMPPI`](#tubemppi) | Tube-MPPI (Williams et al. |
 | [`add_rows`](#add_rows) | Adds transitions (x, u, x_next) to a fosvirta.rl.Dynamics for learning-based MPC; with physics, the network is trained on the residual over it. |
 | [`allocate_times`](#allocate_times) | Segment durations from a trapezoidal speed profile. |
@@ -409,6 +411,64 @@ shift(steps: int = 1) -> None
 
 Move every plan on by `steps` (the last control repeats).
 
+## MapElites
+
+```python
+MapElites(low: object, high: object, traits_low: object, traits_high: object, cells: object | None = None, centres: int = 0, way: str = 'line', start: int = 100, noise: float = 0.01, line: float = 0.2, searches: int = 5, population: int = 0, sigma: float = 0.1, seed: int = 0, num_threads: int = 0) -> None
+```
+
+Not the one best solution but the best one of every kind (Mouret and Clune 2015, arXiv:1504.04909). A solution is a row of numbers; you judge it with a score (higher is better) and with its traits, a few
+numbers that say what kind it is (how high, how fast, how wide). The space of traits is cut into cells, and each keeps the best solution that ever fell into it.
+low, high: the box of solutions. traits_low, traits_high: the ranges of the traits. cells: of the grid, for each trait; or centres: a number of evenly spread cells, for many traits.
+way='line': new candidates lie on the line between two kept ones, plus noise (Vassiliades and Mouret 2018). way='cma': several CMA-ES searches go where the map gets better (Fontaine et al. 2020).
+The loop: x = m.ask(n); judge x; m.tell(x, scores, traits).
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `best` |  | The highest score. |
+| `cells` | `int` |  |
+| `centres` |  | The middle of every cell. |
+| `filled` |  | Cells that hold a solution. |
+| `judged` |  | Candidates told so far. |
+| `scores` | `object` |  |
+| `solutions` |  | The kept solutions, a row each, in the order in which their cells were opened. |
+| `traits` | `object` |  |
+| `where` |  | The cell of every kept solution. A grid counts row by row: numpy.unravel_index(m.where, cells). |
+
+### MapElites.ask
+
+```python
+ask(n: int) -> object
+```
+
+n candidates to judge: n x dims.
+
+### MapElites.nearest
+
+```python
+nearest(wanted: object) -> int
+```
+
+The row of the kept solution whose traits are nearest to these.
+
+### MapElites.tell
+
+```python
+tell(x: object, scores: object, traits: object, asked: bool = True) -> dict
+```
+
+Scores and traits of candidates, in the order of ask(); or of any others (asked=False). NaN scores are thrown away. A dict: opened (cells that were empty), better (cells that got a better solution).
+
+### MapElites.total
+
+```python
+total(start: float = 0.0) -> float
+```
+
+Sum of score - start over the filled cells (the QD score).
+
 ## NMPC
 
 ```python
@@ -592,6 +652,44 @@ covariance(dt: float, S0: object | None = None, sigma_u: object | None = None, p
 ```
 
 How the state covariance (horizon + 1, state_dim, state_dim) spreads along the trajectory under these gains: from S0 (state_dim x state_dim; None: zero), the controls' noise standard deviations sigma_u and a process noise per state value and sqrt(second).
+
+## TrialAndError
+
+```python
+TrialAndError(traits: object, scores: object, low: object | None = None, high: object | None = None, reach: float = 0.4, explore: float = 0.05, noise: float = 0.03, enough: float = 0.9, spread: float = 0.0) -> None
+```
+
+Finds out within a few trials which solution of a map still works when the world has changed: a leg is broken, the load is new (Cully, Clune, Tarapore and Mouret 2015, Nature 521, 503). It expects of every
+solution what the map says, proposes the most promising one, and corrects what it expects of that one and of all with similar traits.
+traits: rows x traits, scores: what the map promises. reach: how far a trial teaches, where each trait's range counts as 1. explore: how much doubt attracts. enough: done when the best result reaches this part
+of the best still expected.
+
+**Attributes**
+
+| name | type | description |
+|---|---|---|
+| `best` |  | The row of the best trial. |
+| `best_score` | `float` |  |
+| `done` | `bool` |  |
+| `doubt` | `object` |  |
+| `expected` |  | What it expects of every row now. |
+| `trials` | `int` |  |
+
+### TrialAndError.next
+
+```python
+next() -> int
+```
+
+The row to try now.
+
+### TrialAndError.tell
+
+```python
+tell(row: int, score: float) -> None
+```
+
+What it really scored.
 
 ## TubeMPPI
 

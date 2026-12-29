@@ -26,7 +26,9 @@ print("final validation loss:", round(history["val_loss"][-1], 4))
 | `Dense(units, activation)` | features, or each step of a sequence | `kernel_l1`, `kernel_l2` penalties; `kernel_initializer` |
 | `Activation(name)` | any | an activation on its own |
 | `Dropout(rate)` | any | active only during training |
-| `BatchNorm()`, `LayerNorm()` | any | |
+| `BatchNorm()`, `LayerNorm()`, `RMSNorm()` | any | `RMSNorm` only sets the size of each sample, not its mean |
+| `Residual(layers, blend)` | any | `x + f(x)`, see [deep networks](#deep-networks) |
+| `Scale(start)`, `UnitNorm(shift)` | any | a learned factor for every feature; every sample scaled to length 1 |
 | `Conv2D(filters, kernel_size, strides, padding)` | images `(height, width, channels)` | `padding` is `"valid"` or `"same"` |
 | `MaxPool2D(pool_size)`, `AvgPool2D(pool_size)` | images | |
 | `GlobalAvgPool()` | images | averages each channel over the image |
@@ -49,6 +51,32 @@ clf.fit(X[:4000], labels[:4000], epochs=15, batch_size=64)
 print("accuracy:", (clf.predict_classes(X[4000:]) == labels[4000:]).mean())
 print(clf.predict_proba(X[:2]).round(3))
 ```
+
+## Deep networks
+
+A stack of 100 layers learns nothing, because hardly any of the slope reaches the first ones; with 60 it is a matter of luck (11 of 16 starts failed). `Residual` gives every block a way around it, `x + f(x)`, and depth stops being a problem.
+
+```python
+X4 = rng.uniform(-1, 1, (4000, 4)).astype(np.float32)
+y4 = (np.sin(3 * X4[:, 0]) * X4[:, 1] + X4[:, 2] ** 2)[:, None].astype(np.float32)
+
+def network(residual):
+    layers = [nn.Dense(32)]
+    for _ in range(50):
+        if residual:
+            layers.append(nn.Residual([nn.LayerNorm(), nn.Dense(32, "relu"), nn.Dense(32)]))
+        else:
+            layers += [nn.Dense(32, "relu"), nn.Dense(32, "relu")]
+    model = nn.Sequential(layers + [nn.Dense(1)], input_shape=[4], seed=0)
+    model.compile(nn.Adam(lr=1e-3), "mse")
+    model.fit(X4[:3500], y4[:3500], epochs=8, batch_size=64)
+    return ((model.predict(X4[3500:]) - y4[3500:]) ** 2).mean() / y4[3500:].var()
+
+print("not explained: with residuals", round(float(network(True)), 2), " without", round(float(network(False)), 2))      # 1 is no better than guessing the mean
+```
+
+What the layers inside give must have the same shape as what comes in, because the two are added. They may be anything: convolutions with `padding="same"`, `LSTM(return_sequences=True)`, or more residuals.
+`Residual(layers, blend=0.5)` mixes instead of adding, `(1 - a) x + a f(x)`, and learns `a` for every feature. Networks with these layers run on a graphics card and can be saved and exported like all others.
 
 ## Images
 
